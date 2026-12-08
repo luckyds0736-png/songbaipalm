@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ส่องใบปาล์ม</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: เหมือนลุงเกษตรตำบลจดบันทึกให้ในสมุด พูดช้า ชัด เป็นกันเอง
+   IDEA: สมุดตรวจแปลงที่เขียนด้วยมือ มีเทปแปะรูป โน้ตสีเหลือง ปากกาเน้นข้อความ และตรายาง
+   PICTURE: รูปใบที่ผู้ใช้ถ่าย แปะเทปเหมือนรูปโพลารอยด์ กับต้นปาล์มลายเส้นวาดมือ
+   COLOUR and TYPE: กระดาษครีม หมึกเขียวเข้ม ส้มตรายาง เหลืองปากกาเน้น / Mali ลายมือ + Sarabun อ่านง่าย
+   LAYOUT: คอลัมน์เดียวเหมือนหน้าสมุด ปุ่มใหญ่เต็มแถว */
+:root{color-scheme:light;--paper:#f3ecdc;--page:#fffcf4;--ink:#1d2a20;--mut:#4d5a50;--green:#245a3a;--orange:#c4561a;--hi:#ffe27a;--line:#d8ccb2;--fs:19px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--ink);font:400 var(--fs)/1.7 Sarabun,"Noto Sans Thai",system-ui,sans-serif;overflow-x:clip;
+  background-color:var(--paper);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .15 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+h1,h2,h3{font-family:Mali,Sarabun,sans-serif;line-height:1.3;margin:0;font-weight:700;text-wrap:balance}
+.wrap{max-width:620px;margin:0 auto;padding:0 16px}
+button{font:inherit;font-weight:600;cursor:pointer;color:inherit}
+button:focus-visible,label:focus-within{outline:4px dashed var(--orange);outline-offset:4px}
+[hidden]{display:none!important}
+mark{background:linear-gradient(transparent 45%,var(--hi) 45%,var(--hi) 90%,transparent 90%);color:inherit;padding:0 .1em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding:18px 0 4px}
+.top .wrap{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.brand h1{font-size:1.75em;color:var(--green);display:flex;align-items:center;gap:8px}
+.brand p{margin:0;font-family:Mali,sans-serif;font-size:.85em;color:var(--mut);transform:rotate(-1deg);transform-origin:left}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>
+        <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 37c.4-7 .2-13-.3-18"/><path d="M19.7 19c-3.6-6.2-9.6-7-13.8-4.1"/><path d="M19.8 19.2c3.1-6.6 9.4-7.9 14-5.4"/><path d="M19.6 18.6C18.4 12 14.2 7.8 9.6 7.4"/><path d="M20 18.8c1.6-6.4 5.6-10 10.4-10.3"/>
+          <path d="M8 17.5l1.5 2.4M12 15.8l.9 2.6M28 15.6l-.8 2.6M32 17l-1.6 2.3" stroke-width="2"/>
+        </svg>
+        ส่องใบปาล์ม
+      </h1>
+      <p>สมุดตรวจใบปาล์มฉบับพกพา</p>
+    </div>
+  </div>
+</header>
+
+<style>
+.tabs{display:flex;gap:6px;margin:16px 0 0;padding-left:20px}
+.tabs i{font-style:normal;font-family:Mali,sans-serif;font-size:.8em;padding:6px 14px 4px;border:2px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;background:#efe6d2;color:var(--mut)}
+.tabs i.on{background:var(--page);color:var(--ink);border-color:var(--ink);position:relative;top:2px}
+.page{position:relative;background:var(--page);border:2px solid var(--ink);border-radius:6px 18px 14px 10px;padding:24px 20px 26px 40px;box-shadow:5px 6px 0 rgba(29,42,32,.85);
+  background-image:repeating-linear-gradient(transparent 0 37px,rgba(70,110,150,.12) 37px 38px);background-position:0 18px}
+.page::before{content:"";position:absolute;left:24px;top:0;bottom:0;width:2px;background:rgba(196,86,26,.35)}
+.holes{position:absolute;left:7px;top:40px;display:grid;gap:70px}
+.holes span{width:11px;height:11px;border-radius:50%;background:var(--paper);box-shadow:inset 1px 1px 2px rgba(0,0,0,.35)}
+.page h2{font-size:1.45em;margin-bottom:6px}
+.lead{margin:0 0 18px;color:var(--mut)}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:66px;border:2.5px solid var(--ink);border-radius:20px 14px 22px 16px;padding:10px 18px;font-family:Mali,sans-serif;font-size:1.08em;margin-top:14px;text-align:center;box-shadow:4px 4px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+.btn.main{background:var(--green);color:#fff}
+.btn.sub{background:var(--page);box-shadow:3px 3px 0 var(--ink)}
+.btn svg{flex:none}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+<main class="wrap" style="padding-bottom:30px">
+  <div class="tabs" aria-hidden="true"><i id="s1" class="on">1 ถ่ายรูป</i><i id="s2">2 ตอบคำถาม</i><i id="s3">3 ผลตรวจ</i></div>
+  <p id="stepTxt" style="position:absolute;left:-9999px">ขั้นที่ 1 จาก 3</p>
+
+<style>
+.note{position:relative;background:#fff3a6;padding:18px 16px 14px;border-radius:2px 2px 14px 2px;transform:rotate(-1.2deg);box-shadow:2px 4px 8px -4px rgba(60,40,0,.4);margin:8px 4px 6px}
+.note::before{content:"";position:absolute;top:-12px;left:50%;width:90px;height:24px;margin-left:-45px;background:rgba(230,220,190,.75);transform:rotate(3deg);border-left:1px dashed rgba(0,0,0,.12);border-right:1px dashed rgba(0,0,0,.12)}
+.note h3{font-size:1em;margin-bottom:4px}
+.note ul{margin:0;padding-left:1.2em;font-size:.92em}
+.polaroid{position:relative;background:#fff;padding:12px 12px 44px;box-shadow:0 3px 12px -4px rgba(0,0,0,.35);transform:rotate(1.3deg);margin:14px 6px 6px}
+.polaroid canvas{display:block;width:100%;height:auto;background:#222}
+.polaroid figcaption{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-family:Mali,sans-serif;color:var(--mut);font-size:.9em}
+.tape{position:absolute;width:86px;height:26px;background:rgba(255,226,122,.65);top:-12px}
+.tape.l{left:-14px;transform:rotate(-28deg)}.tape.r{right:-14px;transform:rotate(24deg)}
+</style>
+  <!-- หน้า 1: ถ่ายรูป -->
+  <section class="page" id="p1" aria-labelledby="h1">
+    <div class="holes" aria-hidden="true"><span></span><span></span><span></span></div>
+    <h2 id="h1">ถ่ายรูปใบปาล์มให้ดูหน่อยครับ</h2>
+    <p class="lead">เลือกใบย่อยที่มีอาการ ถ่ายให้<mark>ใบเต็มรูป</mark></p>
+    <div class="note" id="howBox">
+      <h3>เคล็ดลับถ่ายให้ชัด</h3>
+      <ul><li>ตัดใบย่อยมา 1 ใบ วางบนพื้นเรียบสีเทาหรือสีพื้น</li><li>ถ่ายใกล้ ๆ ให้ใบเต็มรูปตามแนวนอน</li><li>ถ่ายในที่สว่าง ไม่ต้องเปิดแฟลช</li></ul>
+    </div>
+    <div id="pickBox">
+      <label class="btn main" for="file">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 8.2h3.4l1.9-3h5.9l2 3.1h3.2l-.2 10.9H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg>
+        ถ่ายรูป หรือเลือกรูป
+      </label>
+      <input id="file" type="file" accept="image/*">
+    </div>
+    <div id="previewBox" hidden>
+      <figure class="polaroid" style="margin-inline:6px">
+        <span class="tape l"></span><span class="tape r"></span>
+        <canvas id="cv"></canvas>
+        <figcaption>ใบที่ถ่ายมา</figcaption>
+      </figure>
+      <button class="btn main" id="usePhoto">ใช้รูปนี้ ไปต่อ
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4.5 12.3c4.6-.4 9.7-.3 14.5 0M13.2 6.4l5.9 5.8-6.2 5.6"/></svg></button>
+      <button class="btn sub" id="retake">ถ่ายใหม่</button>
+    </div>
+  </section>
+
+<style>
+.q{margin:24px 0 10px;font-family:Mali,sans-serif;font-weight:700;font-size:1.06em}
+.q:first-of-type{margin-top:8px}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;gap:14px;width:100%;min-height:62px;text-align:left;border:2px solid var(--ink);background:var(--page);border-radius:14px 18px 12px 16px;padding:8px 14px;font-weight:500}
+.opt .dot{width:30px;height:30px;flex:none;border:2.5px solid var(--ink);border-radius:50% 46% 52% 48%;display:grid;place-items:center}
+.opts.multi .dot{border-radius:6px 8px 5px 7px}
+.opt[aria-pressed=true]{background:linear-gradient(100deg,transparent 2%,var(--hi) 4%,var(--hi) 94%,transparent 97%)}
+.opt[aria-pressed=true] .dot::after{content:"";width:18px;height:18px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 13c2.6 1.8 4.4 4 5.6 6.6C11.4 12 16 6.4 22 3' fill='none' stroke='%23245a3a' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:scale(1.5) translate(2px,-2px)}
+.opt small{display:block;color:var(--mut);font-size:.8em;font-weight:400;line-height:1.4}
+.tree{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center}
+@media(max-width:380px){.tree{grid-template-columns:minmax(0,1fr)}.tree svg{justify-self:center}}
+</style>
+  <!-- หน้า 2: คำถาม -->
+  <section class="page" id="p2" aria-labelledby="h2" hidden>
+    <div class="holes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <h2 id="h2">ขอถามเรื่องต้นนี้นิดนึงครับ</h2>
+    <p class="lead">ตอบเท่าที่รู้ ไม่รู้ก็กด <mark>ไม่แน่ใจ</mark> ได้เลย</p>
+
+    <p class="q">1. ใบที่ถ่ายมา อยู่ตรงไหนของต้น</p>
+    <div class="tree">
+      <svg width="104" height="160" viewBox="0 0 104 160" role="img" aria-label="ภาพวาดต้นปาล์ม ชี้ทางใบยอด กลาง และล่าง" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M50 70c1 26-.5 52 1.5 86M56 72c-.6 28 .8 56-.4 84" stroke="#6b4a2b" stroke-width="2.4"/>
+        <path d="M50 92l6 3M50 108l6 3M51 124l5 3M51 140l5 3" stroke="#6b4a2b" stroke-width="1.8"/>
+        <path d="M53 66C49 46 44 30 38 16M54 66c3-19 9-35 17-48" stroke="#5aa64f" stroke-width="3"/>
+        <path d="M52 68C38 56 22 54 8 60M55 68c13-11 28-14 42-9" stroke="#2f6b3c" stroke-width="3"/>
+        <path d="M52 72C36 78 24 90 16 106M55 72c15 5 27 17 34 33" stroke="#b9862a" stroke-width="3"/>
+        <text x="40" y="10" font-family="Mali" font-size="14" font-weight="700" fill="#1d2a20" stroke="none">ยอด</text>
+        <text x="0" y="50" font-family="Mali" font-size="14" font-weight="700" fill="#1d2a20" stroke="none">กลาง</text>
+        <text x="0" y="126" font-family="Mali" font-size="14" font-weight="700" fill="#1d2a20" stroke="none">ล่าง</text>
+      </svg>
+      <div class="opts" data-k="frond" role="radiogroup" aria-label="ตำแหน่งทางใบ">
+        <button class="opt" data-v="old" aria-pressed="false"><span class="dot"></span><span>ทางใบล่าง<small>ใบแก่ ห้อยลง</small></span></button>
+        <button class="opt" data-v="mid" aria-pressed="false"><span class="dot"></span><span>กลางต้น</span></button>
+        <button class="opt" data-v="young" aria-pressed="false"><span class="dot"></span><span>ใบยอด<small>ใบอ่อน ชี้ขึ้น</small></span></button>
+        <button class="opt" data-v="unk" aria-pressed="true"><span class="dot"></span><span>ไม่แน่ใจ</span></button>
+      </div>
+    </div>
+
+    <p class="q">2. ดินในสวนเป็นแบบไหน</p>
+    <div class="opts" data-k="soil" role="radiogroup" aria-label="ชนิดดิน">
+      <button class="opt" data-v="mineral" aria-pressed="false"><span class="dot"></span><span>ดินร่วน หรือดินเหนียว</span></button>
+      <button class="opt" data-v="sandy" aria-pressed="false"><span class="dot"></span><span>ดินทราย<small>ร่วนซุย น้ำซึมเร็ว</small></span></button>
+      <button class="opt" data-v="peat" aria-pressed="false"><span class="dot"></span><span>ดินพรุ<small>ดินดำ ชื้นแฉะ มีซากพืช</small></span></button>
+      <button class="opt" data-v="unk" aria-pressed="true"><span class="dot"></span><span>ไม่แน่ใจ</span></button>
+    </div>
+
+    <p class="q">3. เห็นอาการพวกนี้ไหม <span style="font-family:Sarabun,sans-serif;font-weight:400;color:var(--mut);font-size:.85em">(เลือกได้หลายข้อ หรือข้ามก็ได้)</span></p>
+    <div class="opts multi" data-k="signs">
+      <button class="opt" data-v="shade" aria-pressed="false"><span class="dot"></span><span>ใบที่โดนบังแดด ยังเขียวอยู่</span></button>
+      <button class="opt" data-v="hook" aria-pressed="false"><span class="dot"></span><span>ใบยอดย่น ปลายใบงอเป็นตะขอ</span></button>
+      <button class="opt" data-v="tip" aria-pressed="false"><span class="dot"></span><span>ปลายใบแห้ง ไหม้</span></button>
+      <button class="opt" data-v="stunt" aria-pressed="false"><span class="dot"></span><span>ทางใบสั้น ต้นโตช้า</span></button>
+    </div>
+
+    <button class="btn main" id="go" style="margin-top:28px">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M17.6 10.8a6.8 6.8 0 1 1-13.5.4c.1-3.9 3.3-6.8 7-6.7 3.6.1 6.6 2.8 6.5 6.3zM15.6 15.8l4.9 4.6"/></svg>
+      <span id="goT">ดูผลตรวจ</span></button>
+    <button class="btn sub" id="back1">ย้อนกลับไปเปลี่ยนรูป</button>
+  </section>
+
+<style>
+.wait{display:grid;place-items:center;text-align:center;gap:14px;padding:34px 0;font-family:Mali,sans-serif}
+.leafspin{animation:sway 1.4s ease-in-out infinite alternate;transform-origin:50% 90%}
+@keyframes sway{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+.verdict{position:relative;margin:4px 0 18px}
+.stamp{display:inline-block;font-family:Mali,sans-serif;font-weight:700;color:var(--green);border:3px solid currentColor;border-radius:10px 14px 9px 12px;padding:2px 14px;transform:rotate(-4deg);font-size:.9em;letter-spacing:.04em;opacity:.9;margin-bottom:10px}
+.verdict.bad .stamp{color:var(--orange)}
+.verdict h2{font-size:1.7em;margin:0 0 4px}
+.verdict.bad h2 span{background:linear-gradient(transparent 50%,var(--hi) 50%,var(--hi) 92%,transparent 92%)}
+.verdict p{margin:0}
+.sure{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:.92em}
+.sure i{display:inline-block;width:22px;height:22px;border:2.5px solid var(--ink);border-radius:50% 45% 55% 48%}
+.sure i.on{background:var(--ink)}
+.blk{margin:22px 0 0}
+.blk h3{font-size:1.15em;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+.blk h3 b{display:grid;place-items:center;width:36px;height:36px;flex:none;border:2.5px solid var(--ink);border-radius:50% 46% 52% 47%;font-size:.85em}
+.blk p{margin:0}
+.todo{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.todo li{position:relative;padding:6px 0 6px 40px;border-bottom:1.5px dashed var(--line)}
+.todo li::before{content:"";position:absolute;left:4px;top:12px;width:24px;height:24px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 13c2.6 1.8 4.4 4 5.6 6.6C11.4 12 16 6.4 22 3' fill='none' stroke='%23245a3a' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.also{position:relative;background:#fff3a6;padding:16px;margin:24px 4px 0;transform:rotate(.8deg);box-shadow:2px 4px 8px -4px rgba(60,40,0,.4)}
+.also h3{font-size:1em;margin-bottom:4px}
+.warnnote{display:flex;gap:12px;margin-top:24px;padding:14px;border:2px dashed var(--orange);border-radius:14px 10px 16px 12px;font-size:.9em}
+.warnnote svg{flex:none;color:var(--orange);margin-top:3px}
+details{margin-top:20px;border:2px solid var(--ink);border-radius:14px 18px 12px 16px;background:var(--page)}
+summary{min-height:60px;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;cursor:pointer;font-family:Mali,sans-serif;font-weight:700;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:1.5em}
+details[open] summary::after{content:"–"}
+.more{padding:0 16px 16px}
+.row{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3em;gap:10px;align-items:center;margin:10px 0;font-size:.9em}
+.bar{height:16px;border:2px solid var(--ink);border-radius:9px 7px 10px 8px;overflow:hidden;background:#fff}
+.bar b{display:block;height:100%;width:0;transition:width .8s ease}
+.row span:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.mapPic{background:#fff;padding:8px;margin-top:10px;box-shadow:0 2px 8px -3px rgba(0,0,0,.35)}
+.mapPic canvas{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82em;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:1.5px solid var(--ink)}
+</style>
+  <!-- หน้า 3: ผลตรวจ -->
+  <section class="page" id="p3" aria-labelledby="vTitle" aria-live="polite" hidden>
+    <div class="holes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="wait" id="waitBox">
+      <svg class="leafspin" width="70" height="70" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="#245a3a" stroke-width="2.6" stroke-linecap="round"><path d="M20 37c.4-7 .2-13-.3-18"/><path d="M19.7 19c-3.6-6.2-9.6-7-13.8-4.1"/><path d="M19.8 19.2c3.1-6.6 9.4-7.9 14-5.4"/><path d="M19.6 18.6C18.4 12 14.2 7.8 9.6 7.4"/><path d="M20 18.8c1.6-6.4 5.6-10 10.4-10.3"/></svg>
+      <p style="margin:0">กำลังส่องใบให้อยู่ครับ รอแป๊บนึง...</p></div>
+    <div id="resBox" hidden>
+      <div class="verdict" id="verdict">
+        <span class="stamp">ผลตรวจเบื้องต้น</span>
+        <h2 id="vTitle"></h2>
+        <p id="vSub"></p>
+        <div class="sure" id="sureRow"><span id="dots" style="display:inline-flex;gap:6px"><i></i><i></i><i></i></span><span id="vConf"></span></div>
+      </div>
+      <div id="detail"></div>
+      <div class="warnnote"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3.2c5 .1 8.8 3.9 8.7 8.9-.1 4.9-4 8.6-8.9 8.6-4.9-.1-8.7-4-8.6-8.9.1-4.8 4-8.7 8.8-8.6zM12 7.5v5.8M12 16.6v.4"/></svg>
+        <span>ผลนี้ดูจากรูปถ่าย เป็นแนวทางเบื้องต้นเท่านั้นนะครับ ก่อนซื้อปุ๋ยจำนวนมาก ควรเก็บใบทางที่ 17 และดินไปตรวจที่สถานีพัฒนาที่ดินใกล้บ้าน</span></div>
+      <details>
+        <summary>ดูรายละเอียดเพิ่ม</summary>
+        <div class="more">
+          <p style="margin:6px 0 0;font-weight:600">โอกาสของแต่ละธาตุ</p>
+          <div id="rank"></div>
+          <p style="margin:16px 0 0;font-weight:600">สีที่ระบบเห็นบนใบ</p>
+          <div class="mapPic"><canvas id="mapCv"></canvas></div>
+          <div class="legend" id="legend"></div>
+          <p style="margin:10px 0 0;font-size:.85em;color:var(--mut)" id="spotTxt"></p>
+        </div>
+      </details>
+      <button class="btn main" id="again">ตรวจใบอื่นต่อ</button>
+      <button class="btn sub" id="back2">กลับไปแก้คำตอบ</button>
+    </div>
+  </section>
+
+<style>
+#histBand{margin-top:30px}
+#histBand h2{font-size:1.15em;margin-bottom:12px}
+.hist{display:flex;gap:16px;overflow-x:auto;padding:6px 4px 14px;scroll-snap-type:x mandatory}
+.hist div{flex:none;width:150px;background:#fff;padding:8px 8px 10px;box-shadow:0 2px 8px -3px rgba(0,0,0,.35);scroll-snap-align:start}
+.hist div:nth-child(odd){transform:rotate(-2deg)}.hist div:nth-child(even){transform:rotate(1.6deg)}
+.hist img{width:100%;height:100px;object-fit:cover;display:block;background:#ddd}
+.hist p{margin:6px 0 0;line-height:1.35;font-family:Mali,sans-serif;font-size:.8em}
+.hist span{display:block;color:var(--mut);font-family:Sarabun,sans-serif}
+.clr{border:0;background:none;color:var(--mut);text-decoration:underline wavy;min-height:48px;padding:0;font-size:.9em}
+footer{margin-top:26px;text-align:center;font-family:Mali,sans-serif;font-size:.82em;color:var(--mut);line-height:1.6}
+</style>
+  <section id="histBand" hidden>
+    <h2>ใบที่เคยตรวจในเครื่องนี้</h2>
+    <div class="hist" id="hist"></div>
+    <button class="clr" id="clr">ลบประวัติทั้งหมด</button>
+  </section>
+
+  <footer>
+    ทั้งนี้เป็นการวิเคราะห์และคาดคะเนโดย AI ซึ่งอาจมีข้อผิดพลาด
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script type="module">
+// คอมไพล์จาก src/app.ts (TypeScript) ด้วย tsc
+// ส่องใบปาล์ม: วิเคราะห์อาการขาดธาตุอาหารของปาล์มน้ำมันจากภาพถ่ายใบ
+// เขียนด้วย TypeScript แล้วแปลง (compile) เป็น JavaScript ด้วยคำสั่ง tsc เพื่อให้เบราว์เซอร์รันได้
+// ทุกขั้นตอนทำงานในเครื่องผู้ใช้ ไม่มีการส่งรูปออกไปไหน
+// ---------- ข้อมูลคงที่ ----------
+const CLASSES = [
+    { name: 'พื้นหลัง', color: null },
+    { name: 'เขียวปกติ', color: [52, 132, 64] },
+    { name: 'เขียวซีด', color: [188, 222, 140] },
+    { name: 'เหลือง', color: [248, 210, 48] },
+    { name: 'ส้ม', color: [240, 128, 30] },
+    { name: 'น้ำตาล/แห้ง', color: [118, 78, 52] },
+];
+const INFO = {
+    N: { sym: 'N', th: 'ไนโตรเจน', col: '#6fa83c',
+        symptom: 'ใบซีดเป็นสีเขียวอมเหลืองเกือบทั้งทาง สีค่อนข้างเท่ากันทั้งใบ ไม่มีจุดส้ม มักเริ่มเป็นที่ทางใบล่างก่อน',
+        steps: ['ใส่ปุ๋ยยูเรีย (46‑0‑0) หรือแอมโมเนียมซัลเฟต (21‑0‑0) ช่วงที่ดินมีความชื้น', 'กำจัดหญ้ารอบโคนต้น', 'ดูแลไม่ให้น้ำขังในแปลง', 'ปลูกพืชคลุมดินตระกูลถั่ว'] },
+    K: { sym: 'K', th: 'โพแทสเซียม', col: '#e8781f',
+        symptom: 'มีจุดเล็ก ๆ สีเหลืองถึงส้มกระจายบนใบล่าง ต่อมาจุดรวมกันเป็นปื้น ขอบและปลายใบแห้งเป็นสีน้ำตาล เป็นอาการที่พบบ่อยที่สุดในปาล์มน้ำมัน',
+        steps: ['ใส่ปุ๋ยโพแทสเซียมคลอไรด์ (0‑0‑60)', 'แบ่งใส่ปีละ 2 ถึง 3 ครั้ง โรยรอบทรงพุ่ม', 'เอาทางใบที่ตัดแล้วคลุมโคน ช่วยไม่ให้ปุ๋ยถูกน้ำชะ โดยเฉพาะดินทรายและดินพรุ'] },
+    Mg: { sym: 'Mg', th: 'แมกนีเซียม', col: '#d99a00',
+        symptom: 'ทางใบล่างเหลืองส้มสดทั้งแผ่นตรงที่โดนแดด แต่ส่วนที่ถูกใบอื่นบังยังเขียวอยู่ โคนใบมักยังเขียว',
+        steps: ['ใส่คีเซอไรต์ (แมกนีเซียมซัลเฟต)', 'ถ้าดินเปรี้ยว ใช้โดโลไมต์แทนได้', 'อย่าใส่ปุ๋ยโพแทสเซียมมากเกินไป เพราะต้นจะดูดแมกนีเซียมได้น้อยลง'] },
+    B: { sym: 'B', th: 'โบรอน', col: '#8a6a58',
+        symptom: 'ใบยอดย่น ปลายใบงอเป็นตะขอ ใบสั้นทู่ ใบอ่อนแตกไม่ปกติ อาการนี้ดูจากรูปทรงใบมากกว่าสี',
+        steps: ['ใส่ปุ๋ยโบเรตรอบโคน ปริมาณน้อยตามที่เจ้าหน้าที่แนะนำ', 'ระวังอย่าใส่มากเกิน เพราะโบรอนเกินเป็นพิษต่อต้น'] },
+    Cu: { sym: 'Cu', th: 'ทองแดง', col: '#2e8b7e',
+        symptom: 'พบมากในดินพรุ ใบกลางต้นซีดเหลือง ปลายใบแห้ง ทางใบสั้นลง',
+        steps: ['ใช้คอปเปอร์ซัลเฟตปริมาณน้อย ตามที่เจ้าหน้าที่แนะนำ', 'ดูแลระดับน้ำในดินพรุไม่ให้แฉะเกินไป'] },
+};
+// ---------- สถานะของแอป ----------
+const answers = { frond: 'unk', soil: 'unk', signs: new Set() };
+let img = null;
+let classes = null; // กลุ่มสีของทุกพิกเซล
+let W = 0, H = 0;
+let lastThumb = '';
+const AI_LABELS = ['N', 'K', 'Mg', 'B']; // ลำดับเดียวกับ metadata.json
+let aiModel = null;
+let aiPromise = null;
+/** โหลดโมเดลครั้งเดียว ถ้าโหลดไม่ได้ (เช่น ไม่มีเน็ตตอนเปิดครั้งแรก) จะคืน null แล้วใช้การวิเคราะห์สีอย่างเดียว */
+function loadModel() {
+    if (!aiPromise) {
+        aiPromise = (async () => {
+            try {
+                const tf = window.tf;
+                if (!tf)
+                    return null;
+                // โหลดไฟล์โมเดลตอนต้องใช้ ลองในโฟลเดอร์ model ก่อน ถ้าไม่เจอลองข้าง ๆ index.html
+                const addScript = (src) => new Promise(ok => {
+                    const sc = document.createElement('script');
+                    sc.src = src;
+                    sc.onload = () => ok(true);
+                    sc.onerror = () => { sc.remove(); ok(false); };
+                    document.head.append(sc);
+                });
+                if (!window.PALM_MODEL && !(await addScript('model/palm-model.js')))
+                    await addScript('palm-model.js');
+                const M = window.PALM_MODEL;
+                if (!M)
+                    return null;
+                const bin = atob(M.weights), buf = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++)
+                    buf[i] = bin.charCodeAt(i);
+                aiModel = await tf.loadLayersModel(tf.io.fromMemory({ modelTopology: M.topology, weightSpecs: M.specs, weightData: buf.buffer }));
+                return aiModel;
+            }
+            catch {
+                return null;
+            }
+        })();
+    }
+    return aiPromise;
+}
+/** ยืดรูปเป็น 224x224 แบบเดียวกับรูปที่ใช้เทรน แล้วให้โมเดลทาย คืนความน่าจะเป็นของ N, K, Mg, B */
+function predictAI(model) {
+    const tf = window.tf;
+    if (!tf || !img)
+        return null;
+    const c = document.createElement('canvas');
+    c.width = 224;
+    c.height = 224;
+    c.getContext('2d').drawImage(img, 0, 0, 224, 224);
+    const out = tf.tidy(() => Array.from(model.predict(tf.browser.fromPixels(c).toFloat().sub(127.5).div(127.5).expandDims()).dataSync()));
+    const r = {};
+    AI_LABELS.forEach((k, i) => { r[k] = out[i] ?? 0; });
+    return r;
+}
+const $ = (id) => document.getElementById(id);
+// ---------- ขั้นที่ 1: แปลงสี RGB เป็น HSV ----------
+/** คืนค่า [h องศา 0-360, s 0-1, v 0-1] */
+function rgbToHsv(r, g, b) {
+    r /= 255;
+    g /= 255;
+    b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) {
+        if (mx === r)
+            h = ((g - b) / d) % 6;
+        else if (mx === g)
+            h = (b - r) / d + 2;
+        else
+            h = (r - g) / d + 4;
+        h *= 60;
+        if (h < 0)
+            h += 360;
+    }
+    return [h, mx ? d / mx : 0, mx];
+}
+// ---------- ขั้นที่ 2: จำแนกพิกเซลเป็น 5 กลุ่มสี ----------
+function classify(h, s, v) {
+    if (v < 0.13 || s < 0.14)
+        return 0; // มืดเกินหรือเทา = พื้นหลัง
+    if (h >= 175 && h < 330)
+        return 0; // ฟ้า/ม่วง = ท้องฟ้า พื้นหลัง
+    if (h >= 75)
+        return (s < 0.3 && v > 0.55) ? 2 : 1;
+    if (h >= 58)
+        return v > 0.45 ? 2 : 5;
+    if (h >= 42)
+        return v > 0.42 ? 3 : 5;
+    if (h >= 14)
+        return (v < 0.48 || s < 0.35) ? 5 : 4;
+    return v < 0.55 ? 5 : 4;
+}
+// ---------- ขั้นที่ 3: หาจุดอาการด้วย Connected Components ----------
+/** นับกลุ่มพิกเซลเหลือง/ส้มที่ติดกัน กลุ่มเล็กที่ล้อมด้วยเขียว = "จุด" (แบบขาด K) กลุ่มใหญ่ = "ปื้น" (แบบขาด Mg) */
+function findSpots(cls) {
+    const isSymptom = (i) => cls[i] === 3 || cls[i] === 4;
+    const seen = new Uint8Array(W * H);
+    let leaf = 0, nSpot = 0, maxArea = 0;
+    for (let i = 0; i < W * H; i++)
+        if (cls[i])
+            leaf++;
+    const maxSpot = Math.max(30, leaf * 0.004);
+    const stack = [];
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let s = 0; s < W * H; s++) {
+        if (seen[s] || !isSymptom(s))
+            continue;
+        let area = 0, edge = 0, greenEdge = 0;
+        stack.push(s);
+        seen[s] = 1;
+        while (stack.length) {
+            const p = stack.pop();
+            area++;
+            const px = p % W, py = (p / W) | 0;
+            for (const [dx, dy] of dirs) {
+                const nx = px + dx, ny = py + dy;
+                if (nx < 0 || ny < 0 || nx >= W || ny >= H)
+                    continue;
+                const q = ny * W + nx;
+                if (isSymptom(q)) {
+                    if (!seen[q]) {
+                        seen[q] = 1;
+                        stack.push(q);
+                    }
+                }
+                else {
+                    edge++;
+                    if (cls[q] === 1 || cls[q] === 2)
+                        greenEdge++;
+                }
+            }
+        }
+        if (area > maxArea)
+            maxArea = area;
+        if (area >= 3 && area <= maxSpot && edge && greenEdge / edge > 0.5)
+            nSpot++;
+    }
+    return { leaf, spotDensity: leaf ? nSpot / (leaf / 1000) : 0, blob: leaf ? maxArea / leaf : 0 };
+}
+// ---------- ขั้นที่ 4-5: รวมข้อมูลแปลงแล้วคิดคะแนนแต่ละธาตุ ----------
+const pick = (cond, a, b) => (cond ? a : b);
+function scoreNutrients(p, spot, a) {
+    const [, , pale, yellow, orange, brown] = p; // p[0] พื้นหลัง, p[1] เขียวปกติ
+    const F = a.frond, S = a.soil, sg = a.signs, { spotDensity: sd, blob } = spot;
+    return {
+        N: 100 * (pale * 1.6 + yellow * 0.6) * pick(sd < 1.5, 1, 0.6) * pick(orange < 0.08, 1, 0.6)
+            * pick(F === 'old', 1.2, pick(F === 'mid', 1.1, pick(F === 'young', 0.8, 1))) * pick(sg.has('stunt'), 1.25, 1),
+        K: 100 * (orange * 1.2 + yellow * 0.5 + brown * 0.6) * (0.5 + Math.min(sd, 4) / 4)
+            * pick(F === 'old', 1.3, pick(F === 'young', 0.5, 1)) * pick(S === 'sandy' || S === 'peat', 1.2, 1)
+            * pick(sg.has('tip'), 1.15, 1) * pick(sg.has('shade'), 0.8, 1),
+        Mg: 100 * (orange * 1.4 + yellow) * pick(blob > 0.12, 1.2, 0.55) * pick(sd > 1, 0.75, 1) * pick(brown < 0.2, 1, 0.8)
+            * pick(F === 'old', 1.3, pick(F === 'young', 0.4, 1)) * pick(sg.has('shade'), 1.8, 1) * pick(S === 'sandy', 1.15, 1),
+        B: 100 * (yellow * 0.3 + brown * 0.3) * pick(F === 'young', 1.5, pick(F === 'old', 0.6, 1)) + pick(sg.has('hook'), 45, 0),
+        Cu: 100 * (pale * 1.2 + yellow * 0.6 + brown * 0.4) * pick(F === 'mid' || F === 'young', 1.3, 0.7)
+            * pick(sg.has('tip'), 1.3, 1) * pick(S === 'peat', 1, 0.15),
+    };
+}
+// ---------- การเปลี่ยนหน้า (ทำทีละขั้น) ----------
+function goTo(n) {
+    [1, 2, 3].forEach(i => {
+        $('p' + i).hidden = i !== n;
+        $('s' + i).classList.toggle('on', i === n);
+    });
+    $('stepTxt').textContent = `ขั้นที่ ${n} จาก 3`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+// ---------- ขั้นถ่ายรูป ----------
+function loadFile(f) {
+    if (!f || !f.type.startsWith('image/'))
+        return;
+    const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { img = im; prepare(); URL.revokeObjectURL(u); };
+    im.onerror = () => { URL.revokeObjectURL(u); alertBox('เปิดรูปนี้ไม่ได้ ลองถ่ายใหม่ หรือเลือกรูปอื่นครับ'); };
+    im.src = u;
+}
+function alertBox(msg) {
+    $('h1').textContent = msg;
+}
+/** ย่อรูปแล้วจำแนกสีทุกพิกเซลเก็บไว้ */
+function prepare() {
+    if (!img)
+        return;
+    const k = Math.min(1, 520 / Math.max(img.naturalWidth, img.naturalHeight));
+    W = Math.round(img.naturalWidth * k);
+    H = Math.round(img.naturalHeight * k);
+    const c = $('cv');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, W, H);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    const cls = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+        const [h, s, v] = rgbToHsv(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+        cls[i] = classify(h, s, v);
+    }
+    classes = cls;
+    const t = document.createElement('canvas'), tk = 180 / Math.max(W, H);
+    t.width = Math.round(W * tk);
+    t.height = Math.round(H * tk);
+    t.getContext('2d').drawImage(img, 0, 0, t.width, t.height);
+    lastThumb = t.toDataURL('image/jpeg', 0.7);
+    $('h1').textContent = 'รูปนี้ใช้ได้ไหมครับ';
+    $('howBox').hidden = true;
+    $('pickBox').hidden = true;
+    $('previewBox').hidden = false;
+}
+function resetPhoto() {
+    img = null;
+    classes = null;
+    $('h1').textContent = 'ถ่ายรูปใบปาล์มให้ดูหน่อยครับ';
+    $('howBox').hidden = false;
+    $('pickBox').hidden = false;
+    $('previewBox').hidden = true;
+}
+/** วาดแผนที่สีอาการทับบนรูป ให้เห็นว่าระบบมองตรงไหนเป็นอะไร */
+function drawMap() {
+    if (!img || !classes)
+        return;
+    const c = $('mapCv');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, W, H);
+    const id = ctx.getImageData(0, 0, W, H), d = id.data;
+    for (let i = 0; i < W * H; i++) {
+        const col = CLASSES[classes[i]].color, j = i * 4;
+        if (!col) {
+            const g = (d[j] + d[j + 1] + d[j + 2]) / 3 * 0.3;
+            d[j] = d[j + 1] = d[j + 2] = g;
+        }
+        else {
+            for (let ch = 0; ch < 3; ch++)
+                d[j + ch] = d[j + ch] * 0.3 + col[ch] * 0.7;
+        }
+    }
+    ctx.putImageData(id, 0, 0);
+}
+// ---------- ขั้นตอบคำถาม ----------
+document.querySelectorAll('.opts').forEach(g => g.addEventListener('click', e => {
+    const b = e.target.closest('.opt');
+    if (!b)
+        return;
+    const key = g.dataset.k, v = b.dataset.v || '';
+    if (key === 'signs') {
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', String(on));
+        if (on)
+            answers.signs.add(v);
+        else
+            answers.signs.delete(v);
+    }
+    else if (key === 'frond' || key === 'soil') {
+        g.querySelectorAll('.opt').forEach(x => x.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', 'true');
+        answers[key] = v;
+    }
+}));
+// ---------- ขั้นผลตรวจ ----------
+const esc = (s) => s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+function analyse(ai) {
+    if (!classes)
+        return;
+    const cnt = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < W * H; i++)
+        cnt[classes[i]]++;
+    const spot = findSpots(classes);
+    const box = $('verdict');
+    if (spot.leaf < W * H * 0.06) {
+        box.className = 'verdict bad';
+        $('vTitle').textContent = 'ยังมองไม่เห็นใบชัดเจนครับ';
+        $('vSub').textContent = 'ลองถ่ายใหม่ให้ใกล้ขึ้น วางใบย่อยบนพื้นเรียบ ให้ใบเต็มรูป';
+        $('sureRow').hidden = true;
+        $('detail').innerHTML = '';
+        return;
+    }
+    const p = cnt.map(c => c / spot.leaf); // สัดส่วนแต่ละสีบนเนื้อใบ
+    const rule = scoreNutrients(p, spot, answers);
+    const ruleTot = Object.values(rule).reduce((a, b) => a + b, 0) || 1;
+    // รวมผล: ถ้ามีโมเดล AI ให้น้ำหนัก AI 70% กฎสีและคำตอบ 30% (ทองแดงไม่มีในโมเดล ใช้กฎอย่างเดียว)
+    const sc = {};
+    Object.keys(rule).forEach(k => {
+        const r = rule[k] / ruleTot * 100;
+        sc[k] = ai ? (k === 'Cu' ? r * 0.3 : (ai[k] ?? 0) * 100 * 0.7 + r * 0.3) : r;
+    });
+    if (ai && answers.signs.has('hook'))
+        sc.B += 20;
+    const keys = Object.keys(sc).sort((a, b) => sc[b] - sc[a]);
+    const tot = keys.reduce((s, k) => s + sc[k], 0) || 1, top = keys[0], share = sc[top] / tot;
+    const ruleHealthy = p[1] > 0.85 && spot.spotDensity < 0.6 && Object.values(rule).every(v => v < 25);
+    // โมเดลยังไม่มีกลุ่ม "ใบปกติ" จึงบอกว่าปกติได้เฉพาะเมื่อสีดูปกติ และ AI ไม่มั่นใจว่าขาดธาตุใด (ต่ำกว่า 50%)
+    const healthy = ruleHealthy && (!ai || Math.max(...AI_LABELS.map(k => ai[k] ?? 0)) < 0.5);
+    $('sureRow').hidden = false;
+    if (healthy) {
+        box.className = 'verdict';
+        $('vTitle').textContent = 'ใบดูปกติดีครับ';
+        $('vSub').textContent = `ใบส่วนใหญ่ยังเขียวดี (${Math.round(p[1] * 100)}%) ยังไม่เห็นอาการขาดธาตุชัดเจน`;
+        $('vConf').textContent = 'มั่นใจค่อนข้างมาก';
+        setDots(3);
+        $('detail').innerHTML = `<div class="blk"><h3><b>!</b>ถ้าผลผลิตยังน้อยอยู่</h3><p>อาจขาดธาตุที่ยังไม่แสดงอาการบนใบ เช่น ฟอสฟอรัส ลองเก็บใบทางที่ 17 ไปตรวจที่สถานีพัฒนาที่ดินครับ</p></div>`;
+    }
+    else {
+        const I = INFO[top];
+        box.className = 'verdict bad';
+        $('vTitle').textContent = `ต้นนี้น่าจะขาด${I.th}`;
+        $('vSub').textContent = `ธาตุ ${I.th} (สัญลักษณ์ ${I.sym})`;
+        const lv = share > 0.45 ? 3 : share > 0.3 ? 2 : 1;
+        setDots(lv);
+        $('vConf').textContent = ['', 'มั่นใจน้อย อาการคล้ายหลายธาตุ', 'มั่นใจปานกลาง', 'มั่นใจค่อนข้างมาก'][lv];
+        const second = keys[1];
+        const alsoHtml = sc[second] / tot > 0.25
+            ? `<div class="also"><h3>อาจขาด${INFO[second].th}ร่วมด้วย</h3><p>${esc(INFO[second].symptom)}</p></div>` : '';
+        const boronHint = top !== 'B' && !answers.signs.has('hook') && answers.frond !== 'old'
+            ? `<div class="also"><h3>ถ้าใบยอดย่น หรือปลายใบงอเป็นตะขอ</h3><p>กด "กลับไปแก้คำตอบ" แล้วเลือกข้อนั้น เพราะการขาดโบรอนดูจากสีอย่างเดียวไม่ได้ครับ</p></div>` : '';
+        $('detail').innerHTML =
+            `<div class="blk"><h3><b>1</b>อาการที่มักเห็น</h3><p>${esc(I.symptom)}</p></div>` +
+                `<div class="blk"><h3><b>2</b>ควรทำอย่างไร</h3><ul class="todo">${I.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` +
+                alsoHtml + boronHint;
+    }
+    $('rank').innerHTML = keys.map(k => {
+        const v = Math.round(sc[k] / tot * 100);
+        return `<div class="row"><span>${INFO[k].th}</span><div class="bar"><b data-w="${v}" style="background:${INFO[k].col}"></b></div><span>${v}%</span></div>`;
+    }).join('');
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#rank .bar b').forEach(b => { b.style.width = b.dataset.w + '%'; })));
+    drawMap();
+    $('spotTxt').textContent = `พบจุดอาการแบบกระจาย ${spot.spotDensity.toFixed(1)} จุด ต่อเนื้อใบ 1,000 พิกเซล` +
+        (ai ? ' · ผลนี้รวมการทายของโมเดล AI (70%) กับการดูสีและคำตอบของคุณ (30%)' : ' · โหลดโมเดล AI ไม่ได้ ผลนี้ดูจากสีและคำตอบอย่างเดียว');
+    saveHistory(healthy ? 'ใบปกติดี' : 'น่าจะขาด' + INFO[top].th);
+}
+function setDots(n) {
+    $('dots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i < n));
+}
+// ---------- ประวัติการตรวจ (เก็บในเครื่อง) ----------
+function getHistory() {
+    try {
+        return JSON.parse(localStorage.getItem('palmHist') || '[]');
+    }
+    catch {
+        return [];
+    }
+}
+function saveHistory(r) {
+    const h = getHistory(), d = new Date();
+    const two = (n) => String(n).padStart(2, '0');
+    h.unshift({ r, t: `${d.getDate()}/${d.getMonth() + 1} เวลา ${two(d.getHours())}:${two(d.getMinutes())} น.`, img: lastThumb });
+    try {
+        localStorage.setItem('palmHist', JSON.stringify(h.slice(0, 6)));
+    }
+    catch { /* ไม่มีที่เก็บก็ข้ามไป */ }
+    renderHistory();
+}
+function renderHistory() {
+    const h = getHistory();
+    $('histBand').hidden = !h.length;
+    const el = $('hist');
+    el.innerHTML = '';
+    h.forEach(x => {
+        const d = document.createElement('div'), i = document.createElement('img'), p = document.createElement('p');
+        const b = document.createElement('b'), s = document.createElement('span');
+        if (String(x.img).startsWith('data:image/'))
+            i.src = x.img;
+        i.alt = '';
+        b.textContent = x.r;
+        s.textContent = x.t;
+        p.append(b, s);
+        d.append(i, p);
+        el.append(d);
+    });
+}
+// ---------- ผูกปุ่มต่าง ๆ ----------
+$('file').onchange = e => {
+    const input = e.target;
+    loadFile(input.files?.[0]);
+    input.value = '';
+};
+$('retake').onclick = () => { resetPhoto(); $('file').click(); };
+$('usePhoto').onclick = () => goTo(2);
+$('back1').onclick = () => goTo(1);
+$('back2').onclick = () => goTo(2);
+$('go').onclick = () => {
+    if (!classes) {
+        goTo(1);
+        return;
+    }
+    goTo(3);
+    $('waitBox').hidden = false;
+    $('resBox').hidden = true;
+    const started = Date.now();
+    void loadModel().then(m => {
+        let ai = null;
+        try {
+            ai = m ? predictAI(m) : null;
+        }
+        catch {
+            ai = null;
+        }
+        setTimeout(() => { analyse(ai); $('waitBox').hidden = true; $('resBox').hidden = false; }, Math.max(0, 900 - (Date.now() - started)));
+    });
+};
+$('again').onclick = () => { resetPhoto(); goTo(1); };
+$('clr').onclick = () => { try {
+    localStorage.removeItem('palmHist');
+}
+catch { /* ข้าม */ } renderHistory(); };
+$('legend').innerHTML = CLASSES.slice(1).map(c => `<span><i style="background:rgb(${c.color})"></i>${c.name}</span>`).join('');
+renderHistory();
+void loadModel(); // เริ่มโหลดโมเดลไว้ก่อน ระหว่างที่ผู้ใช้ถ่ายรูป
+export {};
+
+</script>
+</body>
+</html>
