@@ -122,16 +122,29 @@ mark{background:linear-gradient(transparent 45%,var(--hi) 45%,var(--hi) 90%,tran
 .opt small{display:block;color:var(--mut);font-size:.8em;font-weight:400;line-height:1.4}
 .tree{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center}
 @media(max-width:380px){.tree{grid-template-columns:minmax(0,1fr)}.tree svg{justify-self:center}}
+.v3d{position:sticky;top:8px;z-index:3;background:#fff;padding:8px 8px 6px;margin:10px 2px 18px;box-shadow:0 4px 14px -6px rgba(0,0,0,.45);transform:rotate(-.5deg)}
+.v3d-stage{position:relative;height:clamp(210px,36vh,320px);background:linear-gradient(#cfe1ea,#eef0e0 70%);overflow:hidden;pointer-events:none}
+.v3d-stage canvas{display:block;width:100%;height:100%}
+.v3d-load{position:absolute;inset:0;display:grid;place-items:center;margin:0;font-family:Mali,sans-serif;color:var(--mut)}
+.v3d figcaption{padding:6px 4px 0;font-family:Mali,sans-serif;line-height:1.35}
+.v3d figcaption b{display:block;font-size:.95em}
+.v3d figcaption span{display:block;font-size:.75em;color:var(--mut)}
+.tree.solo{grid-template-columns:minmax(0,1fr)}
 </style>
   <!-- หน้า 2: คำถาม -->
   <section class="page" id="p2" aria-labelledby="h2" hidden>
     <div class="holes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <h2 id="h2">ขอถามเรื่องต้นนี้นิดนึงครับ</h2>
     <p class="lead">ตอบเท่าที่รู้ ไม่รู้ก็กด <mark>ไม่แน่ใจ</mark> ได้เลย</p>
+    <figure class="v3d" id="v3d" hidden>
+      <span class="tape l"></span><span class="tape r"></span>
+      <div class="v3d-stage" id="v3dStage"><p class="v3d-load" id="v3dLoad">กำลังวาดต้นปาล์ม...</p></div>
+      <figcaption><b id="v3dCap">ต้นปาล์มทั้งต้น</b><span>ภาพจะซูมไปตามคำตอบที่เลือก</span></figcaption>
+    </figure>
 
     <p class="q">1. ใบที่ถ่ายมา อยู่ตรงไหนของต้น</p>
-    <div class="tree">
-      <svg width="104" height="160" viewBox="0 0 104 160" role="img" aria-label="ภาพวาดต้นปาล์ม ชี้ทางใบยอด กลาง และล่าง" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <div class="tree" id="treeBox">
+      <svg id="tree2d" width="104" height="160" viewBox="0 0 104 160" role="img" aria-label="ภาพวาดต้นปาล์ม ชี้ทางใบยอด กลาง และล่าง" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path d="M50 70c1 26-.5 52 1.5 86M56 72c-.6 28 .8 56-.4 84" stroke="#6b4a2b" stroke-width="2.4"/>
         <path d="M50 92l6 3M50 108l6 3M51 124l5 3M51 140l5 3" stroke="#6b4a2b" stroke-width="1.8"/>
         <path d="M53 66C49 46 44 30 38 16M54 66c3-19 9-35 17-48" stroke="#5aa64f" stroke-width="3"/>
@@ -267,7 +280,6 @@ footer{margin-top:26px;text-align:center;font-family:Mali,sans-serif;font-size:.
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script type="module">
-// คอมไพล์จาก src/app.ts (TypeScript) ด้วย tsc
 // ส่องใบปาล์ม: วิเคราะห์อาการขาดธาตุอาหารของปาล์มน้ำมันจากภาพถ่ายใบ
 // เขียนด้วย TypeScript แล้วแปลง (compile) เป็น JavaScript ด้วยคำสั่ง tsc เพื่อให้เบราว์เซอร์รันได้
 // ทุกขั้นตอนทำงานในเครื่องผู้ใช้ ไม่มีการส่งรูปออกไปไหน
@@ -394,6 +406,35 @@ function classify(h, s, v) {
 }
 // ---------- ขั้นที่ 3: หาจุดอาการด้วย Connected Components ----------
 /** นับกลุ่มพิกเซลเหลือง/ส้มที่ติดกัน กลุ่มเล็กที่ล้อมด้วยเขียว = "จุด" (แบบขาด K) กลุ่มใหญ่ = "ปื้น" (แบบขาด Mg) */
+/** หาปื้นสีน้ำตาล/ส้มก้อนใหญ่ที่ติดขอบล่างของภาพ (มักเป็นดินหรือพื้นสวน) คืนสัดส่วนต่อพื้นที่ภาพทั้งหมด */
+function groundBlob(cls) {
+    const seen = new Uint8Array(W * H);
+    const isGround = (i) => cls[i] === 4 || cls[i] === 5;
+    let best = 0;
+    const stack = [];
+    for (let i = 0; i < W * H; i++) {
+        if (seen[i] || !isGround(i))
+            continue;
+        let size = 0, border = false;
+        stack.push(i);
+        seen[i] = 1;
+        while (stack.length) {
+            const q = stack.pop(), x = q % W, y = (q - x) / W;
+            size++;
+            if (y === H - 1)
+                border = true;
+            const nb = [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, y > 0 ? q - W : -1, y < H - 1 ? q + W : -1];
+            for (const n of nb)
+                if (n >= 0 && !seen[n] && isGround(n)) {
+                    seen[n] = 1;
+                    stack.push(n);
+                }
+        }
+        if (border && size > best)
+            best = size;
+    }
+    return best / (W * H);
+}
 function findSpots(cls) {
     const isSymptom = (i) => cls[i] === 3 || cls[i] === 4;
     const seen = new Uint8Array(W * H);
@@ -577,6 +618,18 @@ function analyse(ai) {
         return;
     }
     const p = cnt.map(c => c / spot.leaf); // สัดส่วนแต่ละสีบนเนื้อใบ
+    // ภาพทั้งทางใบในสวนมักมีดินติดมา ระบบจะนับดินเป็น "ใบแห้ง" และโมเดลไม่เคยเห็นภาพแบบนี้ จึงให้ถ่ายใหม่
+    if (groundBlob(classes) > 0.1) {
+        box.className = 'verdict bad';
+        $('vTitle').textContent = 'ภาพนี้มีดินหรือฉากหลังติดมาเยอะครับ';
+        $('vSub').textContent = 'ระบบเรียนจากภาพใบย่อยใบเดียว ภาพทั้งทางใบในสวนจะอ่านผลผิดได้ง่าย';
+        $('sureRow').hidden = true;
+        $('detail').innerHTML = `<div class="blk"><h3><b>!</b>ลองถ่ายใหม่แบบนี้</h3><ul class="todo"><li>ตัดใบย่อยที่มีอาการมา 1 ใบ</li><li>วางบนพื้นเรียบสีเทาหรือสีพื้น เช่น กระดาษ พื้นปูน</li><li>ถ่ายใกล้ ๆ ให้ใบเต็มรูป ไม่ให้ดินหรือต้นไม้ติดมา</li></ul></div>`;
+        $('rank').innerHTML = '';
+        drawMap();
+        $('spotTxt').textContent = 'สีน้ำตาลในแผนที่ส่วนใหญ่คือดินหรือพื้นสวน ไม่ใช่ใบ';
+        return;
+    }
     const rule = scoreNutrients(p, spot, answers);
     const ruleTot = Object.values(rule).reduce((a, b) => a + b, 0) || 1;
     // รวมผล: ถ้ามีโมเดล AI ให้น้ำหนัก AI 70% กฎสีและคำตอบ 30% (ทองแดงไม่มีในโมเดล ใช้กฎอย่างเดียว)
@@ -592,8 +645,22 @@ function analyse(ai) {
     const ruleHealthy = p[1] > 0.85 && spot.spotDensity < 0.6 && Object.values(rule).every(v => v < 25);
     // โมเดลยังไม่มีกลุ่ม "ใบปกติ" จึงบอกว่าปกติได้เฉพาะเมื่อสีดูปกติ และ AI ไม่มั่นใจว่าขาดธาตุใด (ต่ำกว่า 50%)
     const healthy = ruleHealthy && (!ai || Math.max(...AI_LABELS.map(k => ai[k] ?? 0)) < 0.5);
+    // ใบเขียวสด ไม่มีจุดหรือสีผิดปกติ และผู้ใช้ไม่ได้เลือกอาการอื่น: โมเดลยังไม่มีกลุ่มใบปกติ
+    // จึงมักเดาเป็นไนโตรเจน (กลุ่มที่มีภาพมากที่สุด) ให้แสดงว่ายังบอกไม่ได้ชัด แทนการฟันธงว่าขาดธาตุ
+    const noSigns = !['hook', 'tip', 'stunt'].some(x => answers.signs.has(x));
+    const unclear = !healthy && ruleHealthy && noSigns && (p[2] + p[3]) < 0.05 && (p[4] + p[5]) < 0.05;
     $('sureRow').hidden = false;
-    if (healthy) {
+    if (unclear) {
+        box.className = 'verdict';
+        $('vTitle').textContent = 'ยังไม่เห็นอาการขาดธาตุชัดเจนครับ';
+        $('vSub').textContent = `ใบส่วนใหญ่ยังเขียวดี (${Math.round(p[1] * 100)}%) ไม่พบจุดหรือสีซีดที่ชัดเจน`;
+        $('vConf').textContent = 'บอกได้ไม่ชัด';
+        setDots(1);
+        $('detail').innerHTML =
+            `<div class="blk"><h3><b>1</b>AI เห็นแววอะไรบ้าง</h3><p>AI เดาว่าอาจขาด${INFO[top].th}เล็กน้อย แต่สีใบยังไม่ซีด จึงยังไม่ควรใส่ปุ๋ยเพิ่มเพราะผลนี้อย่างเดียว</p></div>` +
+                `<div class="blk"><h3><b>2</b>ควรดูอะไรต่อ</h3><ul class="todo"><li>ดูทั้งต้นว่าทางใบล่างเหลืองซีดทั่วทั้งใบหรือไม่ ถ้าใช่อาจขาดไนโตรเจนจริง</li><li>ลองถ่ายใบที่มีอาการชัดกว่านี้ เช่น ใบที่มีจุดหรือสีส้ม</li><li>ถ้าผลผลิตลดลง เก็บใบทางที่ 17 ไปตรวจที่สถานีพัฒนาที่ดินครับ</li></ul></div>`;
+    }
+    else if (healthy) {
         box.className = 'verdict';
         $('vTitle').textContent = 'ใบดูปกติดีครับ';
         $('vSub').textContent = `ใบส่วนใหญ่ยังเขียวดี (${Math.round(p[1] * 100)}%) ยังไม่เห็นอาการขาดธาตุชัดเจน`;
@@ -708,6 +775,607 @@ $('legend').innerHTML = CLASSES.slice(1).map(c => `<span><i style="background:rg
 renderHistory();
 void loadModel(); // เริ่มโหลดโมเดลไว้ก่อน ระหว่างที่ผู้ใช้ถ่ายรูป
 export {};
+
+</script>
+<script type="module">
+"use strict";
+// ---------- ต้นปาล์มน้ำมัน 3 มิติในหน้าตอบคำถาม ----------
+// ปั้นต้นปาล์มด้วยโค้ดทั้งหมด (ไม่ใช้ไฟล์โมเดลหรือรูปจาก AI) ผู้ใช้เลือกคำตอบข้อไหน กล้องจะเลื่อนไปซูมส่วนนั้น
+// โหลด three.js เฉพาะตอนเปิดหน้าตอบคำถามครั้งแรก ถ้าเครื่องไม่รองรับ จะกลับไปใช้ภาพวาด 2 มิติแบบเดิม
+const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+let T = null;
+let renderer, scene, camera, palm, groundGroup, groundDisk;
+let lookV;
+let ready = false, failed = false, loading = false;
+const fronds = [];
+const mats = {};
+const geos = {};
+const state = { tier: 'unk', soil: 'unk', signs: new Set() };
+const $e = (id) => document.getElementById(id);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TIER_TH = { young: 'ใบยอด ใบอ่อนชี้ขึ้น', mid: 'ทางใบกลางต้น', old: 'ทางใบล่าง ใบแก่ห้อยลง' };
+const SOIL_TH = { mineral: 'ดินร่วน หรือดินเหนียว', sandy: 'ดินทราย', peat: 'ดินพรุ', unk: 'พื้นดินในสวน' };
+const SIGN_TH = {
+    shade: 'ส่วนที่โดนแดดเหลืองส้ม ส่วนที่โดนบังยังเขียว',
+    hook: 'ใบยอดย่น ปลายใบงอเป็นตะขอ',
+    tip: 'ปลายใบแห้ง ไหม้',
+    stunt: 'ทางใบสั้น ต้นโตช้า',
+};
+// ทางใบที่ใช้แสดงอาการแต่ละแบบ (ทางใบแรกของแต่ละชั้น ซึ่งหันเข้าหากล้อง)
+const SIGN_FROND = { hook: 'young', tip: 'mid', shade: 'old' };
+const TRUNK_H = 6.6;
+const TIERS = {
+    young: { n: 10, y: 7.15, e: 1.22, L: 3.9, droop: 0.16, col: 0x8fc256, off: 0.35, pairs: 58, leaf: 0.74, r0: 0.07 },
+    mid: { n: 16, y: 6.95, e: 0.55, L: 5.4, droop: 0.42, col: 0x3b7a31, off: 0.05, pairs: 80, leaf: 1.08, r0: 0.11 },
+    old: { n: 16, y: 6.6, e: 0.12, L: 5.8, droop: 0.82, col: 0x4f7429, off: -0.35, pairs: 80, leaf: 1.08, r0: 0.12 },
+};
+const CAM_A = Math.atan2(14, 12); // มุมที่กล้องมองต้นตอนเห็นทั้งต้น
+function webglOK() {
+    try {
+        const c = document.createElement('canvas');
+        return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    }
+    catch {
+        return false;
+    }
+}
+function rng(seed) {
+    let s = seed >>> 0;
+    return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+// ---------- พื้นผิวที่วาดด้วยโค้ด ----------
+function noiseTex(base, specks, n, seed, lines = 0, lineCol = '#000', rep = 1) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 512;
+    const x = cv.getContext('2d'), rnd = rng(seed);
+    x.fillStyle = base;
+    x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < n; i++) {
+        x.fillStyle = specks[Math.floor(rnd() * specks.length)];
+        x.globalAlpha = 0.5 + rnd() * 0.5;
+        x.beginPath();
+        x.arc(rnd() * 512, rnd() * 512, 0.8 + rnd() * 3, 0, 7);
+        x.fill();
+    }
+    x.globalAlpha = 1;
+    x.strokeStyle = lineCol;
+    x.lineWidth = 1.3;
+    for (let i = 0; i < lines; i++) {
+        let px = rnd() * 512, py = rnd() * 512;
+        x.beginPath();
+        x.moveTo(px, py);
+        for (let j = 0; j < 4; j++) {
+            px += (rnd() - 0.5) * 70;
+            py += (rnd() - 0.5) * 70;
+            x.lineTo(px, py);
+        }
+        x.stroke();
+    }
+    const tex = new T.CanvasTexture(cv);
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.repeat.set(rep, rep);
+    return tex;
+}
+// ---------- ใบย่อย: พับเป็นร่องตรงกลาง โค้งลงตามน้ำหนัก สีอ่อนที่เส้นกลางใบ ----------
+function leafGeo(kind) {
+    const segs = 14, pos = [], col = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+        const x = i / segs;
+        const w = i === segs ? 0.002 : 0.03 * Math.pow(Math.sin(Math.PI * Math.max(x, 0.05)), 0.45) * (1 - x * 0.25);
+        let px = x, py = -0.22 * x * x;
+        if (kind === 'hook' && x > 0.55) { // ปลายม้วนงอลงเป็นตะขอ
+            const r = 0.16, ang = (x - 0.55) / 0.45 * 3.0;
+            px = 0.55 + r * Math.sin(ang);
+            py = -0.22 * 0.3 - r * (1 - Math.cos(ang));
+        }
+        const fold = w * 0.45;
+        pos.push(px, py - fold, -w, px, py, 0, px, py - fold, w);
+        const burnt = kind === 'burn' && x > 0.48;
+        const shade = 0.88 + 0.12 * Math.sin(Math.PI * x);
+        const g0 = kind === 'burn' ? [0.24, 0.48, 0.19] : [1, 1, 1];
+        const edge = burnt ? [0.42, 0.25, 0.11] : [0.8 * shade * g0[0], 0.84 * shade * g0[1], 0.78 * shade * g0[2]];
+        const mid = burnt ? [0.55, 0.36, 0.17] : [g0[0], g0[1], 0.92 * g0[2]];
+        col.push(...edge, ...mid, ...edge);
+        if (i < segs) {
+            const a = i * 3, b = a + 3;
+            idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
+        }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+}
+// ท่อที่ค่อย ๆ เรียวลง ใช้ทำก้านทางใบ
+function taperTube(curve, r0, r1, segs = 22, radial = 6) {
+    const pos = [], idx = [];
+    const frames = curve.computeFrenetFrames(segs, false);
+    for (let i = 0; i <= segs; i++) {
+        const t = i / segs, p = curve.getPointAt(t), r = r0 + (r1 - r0) * Math.pow(t, 0.7);
+        for (let j = 0; j < radial; j++) {
+            const a = j / radial * Math.PI * 2;
+            const n = frames.normals[i].clone().multiplyScalar(Math.cos(a) * r * 1.25).add(frames.binormals[i].clone().multiplyScalar(Math.sin(a) * r));
+            pos.push(p.x + n.x, p.y + n.y, p.z + n.z);
+        }
+    }
+    for (let i = 0; i < segs; i++)
+        for (let j = 0; j < radial; j++) {
+            const a = i * radial + j, b = i * radial + (j + 1) % radial;
+            idx.push(a, a + radial, b, b, a + radial, b + radial);
+        }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+}
+// ---------- ทางใบ ----------
+function makeCurve(f, s) {
+    const S = TIERS[f.tier], L = S.L * s, pts = [];
+    const h = new T.Vector3(Math.cos(f.a), 0, Math.sin(f.a));
+    for (let i = 0; i <= 10; i++) {
+        const t = i / 10, p = f.base.clone().addScaledVector(h, L * Math.cos(S.e) * t);
+        p.y += L * Math.sin(S.e) * t - S.droop * L * t * t;
+        pts.push(p);
+    }
+    return new T.CatmullRomCurve3(pts);
+}
+function signOf(f) {
+    if (f.idx !== 0)
+        return null;
+    for (const k of Object.keys(SIGN_FROND))
+        if (SIGN_FROND[k] === f.tier && state.signs.has(k))
+            return k;
+    return null;
+}
+function disposeGroup(g) {
+    g.traverse((o) => { if (o.isInstancedMesh)
+        o.dispose();
+    else if (o.isMesh && !o.userData.shared)
+        o.geometry.dispose(); });
+}
+function buildFrond(f) {
+    if (f.group) {
+        palm.remove(f.group);
+        disposeGroup(f.group);
+    }
+    const S = TIERS[f.tier], s = state.signs.has('stunt') ? 0.62 : 1, sign = signOf(f);
+    const rnd = rng(f.idx * 977 + S.n * 31 + 7);
+    f.curve = makeCurve(f, s);
+    const g = new T.Group();
+    const rach = new T.Mesh(taperTube(f.curve, S.r0 * Math.sqrt(s), 0.012, 40, 8), mats.rachis);
+    rach.castShadow = true;
+    g.add(rach);
+    const geo = sign === 'hook' ? geos.hook : sign === 'tip' ? geos.burn : geos.leaf;
+    const pairs = Math.round(S.pairs * (s < 1 ? 0.8 : 1));
+    const im = new T.InstancedMesh(geo, mats[f.tier], pairs * 2);
+    im.castShadow = true;
+    im.receiveShadow = true;
+    const side = new T.Vector3(-Math.sin(f.a), 0, Math.cos(f.a));
+    const m = new T.Matrix4(), c = new T.Color(), sc = new T.Vector3();
+    let k = 0;
+    for (let i = 0; i < pairs; i++) {
+        // ส่วนโคนทางใบ (ก้าน) ไม่มีใบย่อย ใบย่อยเกาะเป็นกลุ่มไม่สม่ำเสมอแบบปาล์มน้ำมัน
+        const t = Math.min(0.99, 0.2 + 0.8 * (i + (rnd() - 0.5) * 0.6) / (pairs - 1));
+        const p = f.curve.getPointAt(t), tan = f.curve.getTangentAt(t);
+        const n = new T.Vector3().crossVectors(tan, side).normalize();
+        if (n.y < 0)
+            n.negate();
+        for (const sg of [-1, 1]) {
+            const rank = rnd() < 0.5 ? 1 : -1; // ใบย่อยแตกออกสองระนาบ บนและล่าง ทำให้ทางใบดูฟู
+            let len = S.leaf * Math.pow(Math.sin(Math.PI * (0.08 + 0.92 * t)), 0.55) * Math.sqrt(s) * (0.85 + rnd() * 0.3);
+            let fwd = 0.6 + (rnd() - 0.5) * 0.25, up = rank * (0.35 + rnd() * 0.25);
+            if (sign === 'hook') {
+                len *= 0.7;
+                up += (rnd() - 0.5) * 1.0;
+                fwd += (rnd() - 0.5) * 0.8;
+            }
+            const d = new T.Vector3().addScaledVector(side, sg * Math.cos(fwd)).addScaledVector(tan, Math.sin(fwd)).addScaledVector(n, up).normalize();
+            const z = new T.Vector3().crossVectors(d, n).normalize(), y = new T.Vector3().crossVectors(z, d);
+            m.makeBasis(d, y, z).scale(sc.set(len, len, len * (0.9 + rnd() * 0.3))).setPosition(p);
+            im.setMatrixAt(k, m);
+            if (sign === 'tip')
+                c.set(0xffffff);
+            else if (sign === 'shade')
+                c.set(rank > 0 ? 0xd69a2e : 0x3b7a31).offsetHSL(0, 0, (rnd() - 0.5) * 0.05);
+            else if (sign === 'hook')
+                c.set(0xb3c95c).offsetHSL(0, 0, (rnd() - 0.5) * 0.06);
+            else
+                c.set(S.col).offsetHSL((rnd() - 0.5) * 0.025, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.07 + (t - 0.5) * -0.03);
+            im.setColorAt(k, c);
+            k++;
+        }
+    }
+    g.add(im);
+    f.group = g;
+    palm.add(g);
+}
+// ---------- ลำต้น โคนทางใบ ทะลาย ----------
+function buildTrunk(rnd) {
+    const core = new T.Mesh(new T.CylinderGeometry(0.42, 0.58, TRUNK_H, 32, 12), mats.bark);
+    core.position.y = TRUNK_H / 2;
+    core.castShadow = true;
+    core.receiveShadow = true;
+    palm.add(core);
+    // โคนต้นบานออก
+    const flare = new T.Mesh(new T.CylinderGeometry(0.58, 0.82, 0.45, 18), mats.bark);
+    flare.position.y = 0.22;
+    flare.receiveShadow = true;
+    palm.add(flare);
+    // โคนทางใบเก่าที่ตัดแล้ว เรียงเป็นเกลียวรอบต้น เป็นลายรูปเพชรแบบปาล์มน้ำมัน
+    const N = 230;
+    const boot = new T.CylinderGeometry(0.05, 0.2, 0.5, 4, 1);
+    boot.rotateY(Math.PI / 4);
+    boot.translate(0, 0.25, 0);
+    const stub = new T.InstancedMesh(boot, mats.boot, N);
+    stub.castShadow = true;
+    stub.receiveShadow = true;
+    const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
+    for (let i = 0; i < N; i++) {
+        const a = i * 2.39996, y = 0.55 + i / N * (TRUNK_H - 0.4);
+        const r = 0.55 - (y / TRUNK_H) * 0.12;
+        e.set(0, -a + Math.PI / 2, 0, 'YXZ');
+        q.setFromEuler(e);
+        const tilt = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.95 + rnd() * 0.25);
+        q.multiply(tilt);
+        const sz = 0.8 + (y / TRUNK_H) * 0.5 + rnd() * 0.2;
+        m.compose(new T.Vector3(Math.cos(a) * r * 0.82, y, Math.sin(a) * r * 0.82), q, new T.Vector3(sz, sz * (0.9 + rnd() * 0.3), sz * 0.7));
+        stub.setMatrixAt(i, m);
+        stub.setColorAt(i, c.set(0x8a7150).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.12 - (1 - y / TRUNK_H) * 0.08));
+    }
+    palm.add(stub);
+    // รากที่โผล่รอบโคนต้น
+    const root = new T.CylinderGeometry(0.02, 0.05, 1, 5);
+    root.translate(0, 0.5, 0);
+    const roots = new T.InstancedMesh(root, mats.root, 40);
+    for (let i = 0; i < 40; i++) {
+        const a = rnd() * Math.PI * 2;
+        e.set(Math.PI / 2 + 0.35 + rnd() * 0.25, -a + Math.PI / 2, 0, 'YXZ');
+        q.setFromEuler(e);
+        m.compose(new T.Vector3(Math.cos(a) * 0.7, 0.12, Math.sin(a) * 0.7), q, new T.Vector3(1.2, 0.25 + rnd() * 0.35, 1.2));
+        roots.setMatrixAt(i, m);
+    }
+    roots.receiveShadow = true;
+    palm.add(roots);
+    // ยอดต้นที่เป็นเส้นใยสีน้ำตาล
+    const crown = new T.Mesh(new T.SphereGeometry(0.62, 28, 18), mats.fiber);
+    crown.position.y = TRUNK_H + 0.25;
+    crown.scale.set(1, 0.9, 1);
+    palm.add(crown);
+    // ทะลายผลปาล์ม 4 ทะลาย ผลรูปไข่ สีดำ แดง ส้ม ตามความสุก
+    const per = 260, fruitGeo = new T.SphereGeometry(0.055, 12, 9);
+    fruitGeo.scale(1, 1.35, 1);
+    const fruit = new T.InstancedMesh(fruitGeo, mats.fruit, per * 4);
+    const spikeGeo = new T.ConeGeometry(0.01, 0.08, 5);
+    spikeGeo.translate(0, 0.045, 0);
+    const spikes = new T.InstancedMesh(spikeGeo, mats.spike, per * 4);
+    fruit.castShadow = true;
+    let k = 0;
+    const bunches = [-0.7, 0.15, 0.95, 2.6];
+    bunches.forEach((da, bi) => {
+        const a = CAM_A + da, br = 0.78;
+        const cx = Math.cos(a) * br, cz = Math.sin(a) * br, cy = TRUNK_H - 0.15 + (bi % 2) * 0.15;
+        const ripe = bi === 1 ? 1 : bi === 3 ? 0.2 : 0.6;
+        const stalk = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 0.6, 6), mats.rachis);
+        stalk.position.set(Math.cos(a) * 0.45, cy + 0.2, Math.sin(a) * 0.45);
+        stalk.lookAt(new T.Vector3(cx, cy, cz));
+        stalk.rotateX(Math.PI / 2);
+        palm.add(stalk);
+        for (let i = 0; i < per; i++) {
+            const u = rnd() * Math.PI * 2, v = Math.acos(2 * rnd() - 1);
+            const dir = new T.Vector3(Math.sin(v) * Math.cos(u), Math.cos(v) * 1.25, Math.sin(v) * Math.sin(u));
+            const r = 0.3 + rnd() * 0.05;
+            const p = new T.Vector3(cx, cy, cz).addScaledVector(dir, r);
+            q.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize());
+            m.compose(p, q, new T.Vector3(1, 1, 1));
+            fruit.setMatrixAt(k, m);
+            const top = (dir.y + 1.25) / 2.5; // ผลด้านบน/ด้านในสีเข้มกว่า
+            const hue = ripe * (1 - top * 0.8) + (rnd() - 0.5) * 0.3;
+            c.set(hue > 0.65 ? 0xd2541c : hue > 0.4 ? 0xa3261a : hue > 0.2 ? 0x5c1512 : 0x221010).offsetHSL(0, 0, (rnd() - 0.5) * 0.06);
+            fruit.setColorAt(k, c);
+            m.compose(p.clone().addScaledVector(dir.clone().normalize(), 0.03), q, new T.Vector3(1, 1, 1));
+            spikes.setMatrixAt(k, m);
+            k++;
+        }
+    });
+    palm.add(fruit, spikes);
+}
+// ---------- ดิน ----------
+function soilTexture(kind) {
+    const P = {
+        mineral: ['#8c5f3c', ['#6f4529', '#a8784f', '#5e3a22', '#9a6a44'], 8800, 90, '#4f2f1a'],
+        sandy: ['#dcc797', ['#c6ab74', '#f1e3bf', '#b39760', '#e8d6a8'], 20000, 0, '#000'],
+        peat: ['#2b221a', ['#40332a', '#1a130e', '#57432f', '#332820'], 7200, 150, '#6b543c'],
+        unk: ['#7d6b48', ['#5f8a33', '#6d5c3c', '#937e55', '#4f7a2c', '#8a9a48'], 10400, 40, '#5a4a30'],
+    };
+    const [base, specks, n, lines, lc] = P[kind] || P.unk;
+    return noiseTex(base, specks, n, kind.length * 101 + 3, lines, lc, 4);
+}
+function buildGround() {
+    if (groundGroup) {
+        scene.remove(groundGroup);
+        groundGroup.traverse((o) => { if (o.isMesh) {
+            o.geometry.dispose();
+            if (o.material.map)
+                o.material.map.dispose();
+            o.material.dispose();
+        } });
+    }
+    const g = new T.Group(), kind = state.soil, rnd = rng(9 + kind.length);
+    groundDisk = new T.Mesh(new T.CircleGeometry(9, 96), new T.MeshStandardMaterial({ map: soilTexture(kind), roughness: 1 }));
+    groundDisk.rotation.x = -Math.PI / 2;
+    groundDisk.receiveShadow = true;
+    groundDisk.userData.ground = true;
+    g.add(groundDisk);
+    const add = (geo, col, n, place, rough = 1) => {
+        const mat = new T.MeshStandardMaterial({ color: col, roughness: rough });
+        for (let i = 0; i < n; i++) {
+            const o = new T.Mesh(i ? geo.clone() : geo, mat);
+            o.castShadow = true;
+            o.receiveShadow = true;
+            place(o, i);
+            g.add(o);
+        }
+    };
+    const ring = (min, max) => {
+        const a = rnd() * Math.PI * 2, r = min + rnd() * (max - min);
+        return [Math.cos(a) * r, Math.sin(a) * r];
+    };
+    if (kind === 'mineral') {
+        add(new T.IcosahedronGeometry(0.16, 0), 0x734a2e, 22, o => { const [px, pz] = ring(1, 5); o.position.set(px, 0.05, pz); o.scale.set(0.6 + rnd(), 0.4 + rnd() * 0.5, 0.6 + rnd()); o.rotation.set(rnd() * 3, rnd() * 3, 0); });
+    }
+    else if (kind === 'sandy') {
+        add(new T.IcosahedronGeometry(0.05, 0), 0xf2e4bd, 30, o => { const [px, pz] = ring(0.9, 5); o.position.set(px, 0.03, pz); });
+        add(new T.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xd3bb85, 3, o => { const [px, pz] = ring(1.8, 4.5); o.position.set(px, 0, pz); o.scale.set(1 + rnd(), 0.18, 0.8 + rnd()); });
+    }
+    else if (kind === 'peat') {
+        add(new T.CylinderGeometry(0.025, 0.035, 1, 5), 0x4a3522, 26, o => { const [px, pz] = ring(0.9, 5); o.position.set(px, 0.04, pz); o.rotation.set(Math.PI / 2, 0, rnd() * 3); o.scale.y = 0.5 + rnd(); });
+        add(new T.CircleGeometry(1, 28), 0x34474f, 3, o => { const [px, pz] = ring(2, 4); o.position.set(px, 0.015, pz); o.rotation.x = -Math.PI / 2; o.scale.set(0.8 + rnd(), 0.5 + rnd() * 0.4, 1); }, 0.15);
+    }
+    else {
+        add(new T.ConeGeometry(0.05, 0.4, 4), 0x4f7a2c, 70, o => { const [px, pz] = ring(1.1, 7); o.position.set(px, 0.18, pz); o.rotation.z = (rnd() - 0.5) * 0.7; });
+    }
+    groundGroup = g;
+    scene.add(g);
+}
+// ---------- กล้อง ----------
+let anim = null;
+let raf = 0;
+function kick() { if (!raf && ready)
+    raf = requestAnimationFrame(tick); }
+function tick(now) {
+    raf = 0;
+    if (anim) {
+        const k = anim.dur ? Math.min(1, (now - anim.t0) / anim.dur) : 1;
+        const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        camera.position.lerpVectors(anim.from, anim.to, e);
+        lookV.lerpVectors(anim.fl, anim.tl, e);
+        camera.lookAt(lookV);
+        if (k >= 1) {
+            anim = null;
+            setQuality(true);
+            kick();
+        }
+        else
+            kick();
+    }
+    renderer.render(scene, camera);
+}
+// ระหว่างกล้องเคลื่อนใช้ความละเอียดต่ำให้ลื่น หยุดแล้วค่อยวาดชัดเต็มที่
+const FULL_PR = Math.min(window.devicePixelRatio || 1, 2.5);
+let fullNow = true;
+function setQuality(full) {
+    if (full === fullNow)
+        return;
+    fullNow = full;
+    renderer.setPixelRatio(full ? FULL_PR : Math.min(FULL_PR, 1));
+    renderer.shadowMap.needsUpdate = true;
+}
+function goShot(pos, tgt, label, instant = false) {
+    $e('v3dCap').textContent = label;
+    if (!(instant || reduceMotion))
+        setQuality(false);
+    anim = { from: camera.position.clone(), to: pos, fl: lookV.clone(), tl: tgt, t0: performance.now(), dur: instant || reduceMotion ? 0 : 1000 };
+    kick();
+}
+const front = (t) => fronds.find(f => f.tier === t && f.idx === 0);
+function near(t, at, out, up, sd) {
+    const f = front(t), m = f.curve.getPointAt(at);
+    const pos = m.clone()
+        .addScaledVector(new T.Vector3(Math.cos(f.a), 0, Math.sin(f.a)), out)
+        .addScaledVector(new T.Vector3(-Math.sin(f.a), 0, Math.cos(f.a)), sd);
+    pos.y += up;
+    return [pos, m];
+}
+function overview(instant = false) {
+    goShot(new T.Vector3(12, 7.2, 14), new T.Vector3(0, 5.2, 0), 'ต้นปาล์มทั้งต้น', instant);
+}
+function tierShot(t) {
+    const [p, m] = t === 'young' ? near('young', 0.5, 4.2, 1.2, 2.2) : t === 'mid' ? near('mid', 0.5, 4.6, 2.0, 2.4) : near('old', 0.5, 4.6, 0.4, 2.4);
+    goShot(p, m, TIER_TH[t]);
+}
+function soilShot() {
+    goShot(new T.Vector3(3.6, 2.6, 6.0), new T.Vector3(1.2, 0.1, 1.8), 'ดิน: ' + SOIL_TH[state.soil]);
+}
+function signShot(k) {
+    if (k === 'stunt') {
+        goShot(new T.Vector3(10.5, 6.2, 12.2), new T.Vector3(0, 4.6, 0), SIGN_TH.stunt);
+        return;
+    }
+    const [p, m] = k === 'hook' ? near('young', 0.55, 2.8, 0.3, 1.5) : k === 'tip' ? near('mid', 0.72, 2.6, 1.3, 1.3) : near('old', 0.55, 2.6, 1.7, 1.2);
+    goShot(p, m, SIGN_TH[k]);
+}
+function highlight() {
+    ['young', 'mid', 'old'].forEach(t => mats[t].emissive.setHex(state.tier === t ? 0x4a3a00 : 0x000000));
+}
+// ---------- ตอบคำถามแล้วอัปเดตภาพ ----------
+function onAnswer(k, v, on) {
+    if (!ready)
+        return;
+    if (k === 'frond') {
+        state.tier = v;
+        highlight();
+        if (v === 'unk')
+            overview();
+        else
+            tierShot(v);
+    }
+    else if (k === 'soil') {
+        state.soil = v;
+        buildGround();
+        if (v === 'unk')
+            overview();
+        else
+            soilShot();
+    }
+    else if (k === 'signs') {
+        if (on)
+            state.signs.add(v);
+        else
+            state.signs.delete(v);
+        if (v === 'stunt')
+            fronds.forEach(buildFrond);
+        else
+            fronds.filter(f => f.idx === 0 && f.tier === SIGN_FROND[v]).forEach(buildFrond);
+        if (on)
+            signShot(v);
+        else
+            overview();
+    }
+    kick();
+}
+function syncFromDom() {
+    const pressed = (k) => Array.from(document.querySelectorAll(`#p2 .opts[data-k="${k}"] .opt[aria-pressed="true"]`)).map(b => b.dataset.v || '');
+    state.tier = pressed('frond')[0] || 'unk';
+    state.soil = pressed('soil')[0] || 'unk';
+    state.signs = new Set(pressed('signs'));
+    fronds.forEach(buildFrond);
+    buildGround();
+    highlight();
+    overview(true);
+}
+// ---------- เริ่มต้น ----------
+function init(stage) {
+    renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(FULL_PR);
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    stage.append(renderer.domElement);
+    renderer.domElement.setAttribute('aria-hidden', 'true');
+    scene = new T.Scene();
+    scene.fog = new T.Fog(0xe9ecdc, 26, 48);
+    camera = new T.PerspectiveCamera(38, 1, 0.1, 100);
+    lookV = new T.Vector3(0, 5.2, 0);
+    camera.position.set(12, 7.2, 14);
+    camera.lookAt(lookV);
+    scene.add(new T.HemisphereLight(0xe6f0ff, 0x5a4a32, 1.5));
+    const sun = new T.DirectionalLight(0xfff1d6, 2.6);
+    sun.position.set(7, 14, 5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 12, bottom: -6, near: 1, far: 40 });
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.03;
+    scene.add(sun);
+    const fill = new T.DirectionalLight(0xcfe3ff, 0.6);
+    fill.position.set(-8, 5, -4);
+    scene.add(fill);
+    const rnd = rng(42);
+    mats.bark = new T.MeshStandardMaterial({ map: noiseTex('#6e5940', ['#56442f', '#83694b', '#3f3122', '#94795a'], 3000, 5, 30, '#3a2c1e', 1), roughness: 1 });
+    mats.boot = new T.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+    mats.root = new T.MeshStandardMaterial({ color: 0x5e4a33, roughness: 1 });
+    mats.fiber = new T.MeshStandardMaterial({ map: noiseTex('#5b4630', ['#7a5e3e', '#3f2f20', '#8d7150'], 2500, 8, 60, '#9b8058', 2), roughness: 1 });
+    mats.rachis = new T.MeshStandardMaterial({ color: 0x8c9a3c, roughness: 0.7 });
+    mats.spear = new T.MeshStandardMaterial({ color: 0xa9c76a, roughness: 0.6 });
+    mats.fruit = new T.MeshStandardMaterial({ roughness: 0.35, metalness: 0 });
+    mats.spike = new T.MeshStandardMaterial({ color: 0x2a1e12, roughness: 0.9 });
+    ['young', 'mid', 'old'].forEach(t => {
+        mats[t] = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.62, metalness: 0 });
+    });
+    geos.leaf = leafGeo('leaf');
+    geos.hook = leafGeo('hook');
+    geos.burn = leafGeo('burn');
+    palm = new T.Group();
+    scene.add(palm);
+    buildTrunk(rnd);
+    // หน่อใบยอดที่ยังไม่คลี่ (ใบหอก) ตรงกลางยอด
+    for (let i = 0; i < 3; i++) {
+        const spear = new T.Mesh(new T.ConeGeometry(0.07, 2.2 - i * 0.4, 6), mats.spear);
+        spear.position.set((i - 1) * 0.1, TRUNK_H + 1.4 - i * 0.2, (i % 2) * 0.1);
+        spear.rotation.z = (i - 1) * 0.12;
+        spear.castShadow = true;
+        palm.add(spear);
+    }
+    ['old', 'mid', 'young'].forEach(t => {
+        const S = TIERS[t];
+        for (let i = 0; i < S.n; i++) {
+            const a = CAM_A + S.off + i * Math.PI * 2 / S.n + (rnd() - 0.5) * 0.15;
+            const base = new T.Vector3(Math.cos(a) * 0.38, S.y + (i % 3) * 0.1, Math.sin(a) * 0.38);
+            fronds.push({ tier: t, idx: i, a, base, curve: null, group: null });
+        }
+    });
+    const resize = () => {
+        const w = stage.clientWidth, h = stage.clientHeight;
+        if (!w || !h)
+            return;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        kick();
+    };
+    new ResizeObserver(resize).observe(stage);
+    ready = true;
+    resize();
+}
+function fallback() {
+    failed = true;
+    $e('v3d').hidden = true;
+    $e('tree2d').removeAttribute('hidden');
+    $e('treeBox').classList.remove('solo');
+}
+async function show() {
+    if (failed)
+        return;
+    if (!webglOK()) {
+        fallback();
+        return;
+    }
+    $e('v3d').hidden = false;
+    $e('tree2d').setAttribute('hidden', '');
+    $e('treeBox').classList.add('solo');
+    if (ready) {
+        syncFromDom();
+        return;
+    }
+    if (loading)
+        return;
+    loading = true;
+    try {
+        T = await import(THREE_URL);
+        init($e('v3dStage'));
+        $e('v3dLoad').remove();
+        syncFromDom();
+    }
+    catch (err) {
+        console.warn('โหลดภาพ 3 มิติไม่ได้ ใช้ภาพวาดแทน', err);
+        fallback();
+    }
+}
+const p2 = $e('p2');
+new MutationObserver(() => { if (!p2.hidden)
+    void show(); }).observe(p2, { attributes: true, attributeFilter: ['hidden'] });
+p2.addEventListener('click', e => {
+    const b = e.target.closest('.opt');
+    const g = b?.closest('.opts');
+    if (!b || !g)
+        return;
+    setTimeout(() => onAnswer(g.dataset.k || '', b.dataset.v || '', b.getAttribute('aria-pressed') === 'true'), 0);
+});
 
 </script>
 </body>
