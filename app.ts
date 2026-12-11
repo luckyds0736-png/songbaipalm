@@ -75,13 +75,13 @@ function loadModel(): Promise<TfModel | null> {
       try {
         const tf = window.tf;
         if (!tf) return null;
-        if (!window.PALM_MODEL) {                       // โหลดไฟล์โมเดลตอนต้องใช้
-          await new Promise<void>((ok, bad) => {
-            const sc = document.createElement('script');
-            sc.src = 'model/palm-model.js'; sc.onload = () => ok(); sc.onerror = () => bad(new Error('model'));
-            document.head.append(sc);
-          });
-        }
+        // โหลดไฟล์โมเดลตอนต้องใช้ ลองในโฟลเดอร์ model ก่อน ถ้าไม่เจอลองข้าง ๆ index.html
+        const addScript = (src: string): Promise<boolean> => new Promise(ok => {
+          const sc = document.createElement('script');
+          sc.src = src; sc.onload = () => ok(true); sc.onerror = () => { sc.remove(); ok(false); };
+          document.head.append(sc);
+        });
+        if (!window.PALM_MODEL && !(await addScript('model/palm-model.js'))) await addScript('palm-model.js');
         const M = window.PALM_MODEL;
         if (!M) return null;
         const bin = atob(M.weights), buf = new Uint8Array(bin.length);
@@ -95,15 +95,122 @@ function loadModel(): Promise<TfModel | null> {
 }
 
 /** ยืดรูปเป็น 224x224 แบบเดียวกับรูปที่ใช้เทรน แล้วให้โมเดลทาย คืนความน่าจะเป็นของ N, K, Mg, B */
-function predictAI(model: TfModel): Record<string, number> | null {
-  const tf = window.tf;
-  if (!tf || !img) return null;
-  const c = document.createElement('canvas'); c.width = 224; c.height = 224;
-  (c.getContext('2d') as CanvasRenderingContext2D).drawImage(img, 0, 0, 224, 224);
-  const out = tf.tidy(() => Array.from(model.predict(tf.browser.fromPixels(c).toFloat().sub(127.5).div(127.5).expandDims()).dataSync()));
+function predictCanvas(model: TfModel, c: HTMLCanvasElement): number[] {
+  const tf = window.tf as TfLib;
+  return tf.tidy(() => Array.from(model.predict(tf.browser.fromPixels(c).toFloat().sub(127.5).div(127.5).expandDims()).dataSync()));
+}
+function toRecord(out: number[]): Record<string, number> {
   const r: Record<string, number> = {};
   AI_LABELS.forEach((k, i) => { r[k] = out[i] ?? 0; });
   return r;
+}
+
+// ---------- เตรียมรูปให้เหมือนรูปที่ AI เคยเรียน ----------
+// รูปในชุดข้อมูลเป็นภาพใกล้ของใบย่อยที่วางแนวนอนพาดเต็มกรอบ บนพื้นเทาอ่อน ใบสูงประมาณ 1 ใน 3 ของภาพ
+// รูปจากมือถือมักวางเอียง ใบเล็กกว่า และพื้นต่างกัน ระบบจึง (1) หาตัวใบ (2) หมุนให้ใบเป็นแนวนอน
+// (3) ตัดเป็นช่องสี่เหลี่ยมหลายช่องตามความยาวใบ (4) เปลี่ยนพื้นหลังเป็นสีเทาแบบชุดข้อมูล แล้วให้ AI ดูทุกช่องแล้วเฉลี่ยผล
+const BG: [number, number, number] = [206, 214, 212];
+interface LeafGeom { cx: number; cy: number; ang: number; u0: number; u1: number; thick: number; }
+
+/** หากลุ่มพิกเซลใบที่ใหญ่ที่สุด (ไม่นับพื้นหลังสีเทา ขาว ฟ้า) คืน mask 1 = ใบ */
+function largestLeaf(cls: Uint8Array, w: number, h: number): { mask: Uint8Array; area: number } {
+  const lab = new Int32Array(w * h), stack: number[] = [];
+  let best = 0, bestId = 0, id = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!cls[i] || lab[i]) continue;
+    id++; let size = 0; stack.push(i); lab[i] = id;
+    while (stack.length) {
+      const q = stack.pop() as number, x = q % w;
+      size++;
+      const nb = [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q - w, q + w];
+      for (const n of nb) if (n >= 0 && n < w * h && cls[n] && !lab[n]) { lab[n] = id; stack.push(n); }
+    }
+    if (size > best) { best = size; bestId = id; }
+  }
+  const mask = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) if (lab[i] === bestId && bestId) mask[i] = 1;
+  return { mask, area: best };
+}
+
+/** หาทิศทาง ความยาว และความกว้างของใบด้วย PCA ของพิกเซลใบ (หน่วยเป็นพิกเซลของรูปที่ย่อแล้ว) */
+function leafGeom(mask: Uint8Array, w: number, h: number): LeafGeom | null {
+  let n = 0, sx = 0, sy = 0;
+  for (let i = 0; i < w * h; i++) if (mask[i]) { n++; sx += i % w; sy += (i / w) | 0; }
+  if (n < 50) return null;
+  const mx = sx / n, my = sy / n;
+  let cxx = 0, cyy = 0, cxy = 0;
+  for (let i = 0; i < w * h; i++) if (mask[i]) {
+    const dx = i % w - mx, dy = ((i / w) | 0) - my;
+    cxx += dx * dx; cyy += dy * dy; cxy += dx * dy;
+  }
+  const ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy), co = Math.cos(ang), si = Math.sin(ang);
+  const us: number[] = []; let vv = 0;
+  for (let i = 0; i < w * h; i++) if (mask[i]) {
+    const dx = i % w - mx, dy = ((i / w) | 0) - my;
+    us.push(dx * co + dy * si); const v = -dx * si + dy * co; vv += v * v;
+  }
+  us.sort((a, b) => a - b);
+  return { cx: mx, cy: my, ang, u0: us[Math.floor(n * 0.03)], u1: us[Math.floor(n * 0.97)], thick: Math.sqrt(vv / n) * 3.46 };
+}
+
+const isBackdrop = (r: number, g: number, b: number): boolean => {
+  const [h, s, v] = rgbToHsv(r, g, b);
+  return (s < 0.16 && v > 0.38) || (h >= 175 && h < 330 && s < 0.4 && v > 0.3);
+};
+
+/** ตัดรูปเป็นช่อง 224x224 ตามแนวใบ ใบอยู่แนวนอนกลางช่อง สูงราว 38% ของช่อง */
+function makeTiles(src: CanvasImageSource, k: number, g: LeafGeom, replaceBg: boolean, flip: boolean): HTMLCanvasElement[] {
+  const S = Math.min(Math.max(g.thick / 0.38, 24), Math.max(g.u1 - g.u0, 24));   // ขนาดช่อง (พิกเซลรูปย่อ)
+  const len = g.u1 - g.u0;
+  const n = Math.max(1, Math.min(6, Math.floor((len - S) / (S * 0.6)) + 1));
+  const out: HTMLCanvasElement[] = [];
+  for (let t = 0; t < n; t++) {
+    const u = n === 1 ? (g.u0 + g.u1) / 2 : g.u0 + S / 2 + (len - S) * t / (n - 1);
+    const px = (g.cx + u * Math.cos(g.ang)) / k, py = (g.cy + u * Math.sin(g.ang)) / k;
+    for (const fl of flip ? [1, -1] : [1]) {
+      const c = document.createElement('canvas'); c.width = c.height = 224;
+      const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+      x.fillStyle = `rgb(${BG})`; x.fillRect(0, 0, 224, 224);
+      x.translate(112, 112); x.scale(fl * 224 * k / S, 224 * k / S); x.rotate(-g.ang); x.translate(-px, -py);
+      x.drawImage(src, 0, 0);
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      if (replaceBg) {
+        const id = x.getImageData(0, 0, 224, 224), d = id.data;
+        for (let i = 0; i < d.length; i += 4) if (isBackdrop(d[i], d[i + 1], d[i + 2])) { d[i] = BG[0]; d[i + 1] = BG[1]; d[i + 2] = BG[2]; }
+        x.putImageData(id, 0, 0);
+      }
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+type PredictMode = 'stretch' | 'tiles' | 'tilesBg' | 'tilesBgFlip';
+/** ให้ AI ทายจากรูป คืนความน่าจะเป็นของ N, K, Mg, B (เฉลี่ยจากทุกช่อง) */
+function predictImage(model: TfModel, src: HTMLImageElement, mode: PredictMode = 'tilesBgFlip'): Record<string, number> | null {
+  if (!window.tf) return null;
+  if (mode !== 'stretch') {
+    const k = Math.min(1, 260 / Math.max(src.naturalWidth, src.naturalHeight));
+    const w = Math.round(src.naturalWidth * k), h = Math.round(src.naturalHeight * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+    x.drawImage(src, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, cls = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) { const [hh, s, v] = rgbToHsv(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); cls[i] = classify(hh, s, v); }
+    const g = leafGeom(largestLeaf(cls, w, h).mask, w, h);
+    if (g) {
+      const tiles = makeTiles(src, k, g, mode !== 'tiles', mode === 'tilesBgFlip');
+      const sum = [0, 0, 0, 0];
+      tiles.forEach(t => predictCanvas(model, t).forEach((p, i) => { sum[i] += p / tiles.length; }));
+      return toRecord(sum);
+    }
+  }
+  const c = document.createElement('canvas'); c.width = 224; c.height = 224;
+  (c.getContext('2d') as CanvasRenderingContext2D).drawImage(src, 0, 0, 224, 224);
+  return toRecord(predictCanvas(model, c));
+}
+function predictAI(model: TfModel): Record<string, number> | null {
+  return img ? predictImage(model, img) : null;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -137,6 +244,28 @@ function classify(h: number, s: number, v: number): ColorClass {
 
 // ---------- ขั้นที่ 3: หาจุดอาการด้วย Connected Components ----------
 /** นับกลุ่มพิกเซลเหลือง/ส้มที่ติดกัน กลุ่มเล็กที่ล้อมด้วยเขียว = "จุด" (แบบขาด K) กลุ่มใหญ่ = "ปื้น" (แบบขาด Mg) */
+/** หาปื้นสีน้ำตาล/ส้มก้อนใหญ่ที่ติดขอบล่างของภาพ (มักเป็นดินหรือพื้นสวน) คืนสัดส่วนต่อพื้นที่ภาพทั้งหมด */
+function groundBlob(cls: Uint8Array): number {
+  const seen = new Uint8Array(W * H);
+  const isGround = (i: number): boolean => cls[i] === 4 || cls[i] === 5;
+  let best = 0;
+  const stack: number[] = [];
+  for (let i = 0; i < W * H; i++) {
+    if (seen[i] || !isGround(i)) continue;
+    let size = 0, border = false;
+    stack.push(i); seen[i] = 1;
+    while (stack.length) {
+      const q = stack.pop() as number, x = q % W, y = (q - x) / W;
+      size++;
+      if (y === H - 1) border = true;
+      const nb = [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, y > 0 ? q - W : -1, y < H - 1 ? q + W : -1];
+      for (const n of nb) if (n >= 0 && !seen[n] && isGround(n)) { seen[n] = 1; stack.push(n); }
+    }
+    if (border && size > best) best = size;
+  }
+  return best / (W * H);
+}
+
 function findSpots(cls: Uint8Array): SpotResult {
   const isSymptom = (i: number) => cls[i] === 3 || cls[i] === 4;
   const seen = new Uint8Array(W * H);
@@ -289,6 +418,18 @@ function analyse(ai: Record<string, number> | null): void {
   }
 
   const p = cnt.map(c => c / spot.leaf);          // สัดส่วนแต่ละสีบนเนื้อใบ
+  // ภาพทั้งทางใบในสวนมักมีดินติดมา ระบบจะนับดินเป็น "ใบแห้ง" และโมเดลไม่เคยเห็นภาพแบบนี้ จึงให้ถ่ายใหม่
+  if (groundBlob(classes) > 0.1) {
+    box.className = 'verdict bad';
+    $('vTitle').textContent = 'ภาพนี้มีดินหรือฉากหลังติดมาเยอะครับ';
+    $('vSub').textContent = 'ระบบเรียนจากภาพใบย่อยใบเดียว ภาพทั้งทางใบในสวนจะอ่านผลผิดได้ง่าย';
+    $('sureRow').hidden = true;
+    $('detail').innerHTML = `<div class="blk"><h3><b>!</b>ลองถ่ายใหม่แบบนี้</h3><ul class="todo"><li>ตัดใบย่อยที่มีอาการมา 1 ใบ</li><li>วางบนพื้นเรียบสีเทาหรือสีพื้น เช่น กระดาษ พื้นปูน</li><li>ถ่ายใกล้ ๆ ให้ใบเต็มรูป ไม่ให้ดินหรือต้นไม้ติดมา</li></ul></div>`;
+    $('rank').innerHTML = '';
+    drawMap();
+    $('spotTxt').textContent = 'สีน้ำตาลในแผนที่ส่วนใหญ่คือดินหรือพื้นสวน ไม่ใช่ใบ';
+    return;
+  }
   const rule = scoreNutrients(p, spot, answers);
   const ruleTot = (Object.values(rule) as number[]).reduce((a, b) => a + b, 0) || 1;
   // รวมผล: ถ้ามีโมเดล AI ให้น้ำหนัก AI 70% กฎสีและคำตอบ 30% (ทองแดงไม่มีในโมเดล ใช้กฎอย่างเดียว)
@@ -303,9 +444,21 @@ function analyse(ai: Record<string, number> | null): void {
   const ruleHealthy = p[1] > 0.85 && spot.spotDensity < 0.6 && (Object.values(rule) as number[]).every(v => v < 25);
   // โมเดลยังไม่มีกลุ่ม "ใบปกติ" จึงบอกว่าปกติได้เฉพาะเมื่อสีดูปกติ และ AI ไม่มั่นใจว่าขาดธาตุใด (ต่ำกว่า 50%)
   const healthy = ruleHealthy && (!ai || Math.max(...AI_LABELS.map(k => ai[k] ?? 0)) < 0.5);
+  // ใบเขียวสด ไม่มีจุดหรือสีผิดปกติ และผู้ใช้ไม่ได้เลือกอาการอื่น: โมเดลยังไม่มีกลุ่มใบปกติ
+  // จึงมักเดาเป็นไนโตรเจน (กลุ่มที่มีภาพมากที่สุด) ให้แสดงว่ายังบอกไม่ได้ชัด แทนการฟันธงว่าขาดธาตุ
+  const noSigns = !['hook', 'tip', 'stunt'].some(x => answers.signs.has(x));
+  const unclear = !healthy && ruleHealthy && noSigns && (p[2] + p[3]) < 0.05 && (p[4] + p[5]) < 0.05;
   $('sureRow').hidden = false;
 
-  if (healthy) {
+  if (unclear) {
+    box.className = 'verdict';
+    $('vTitle').textContent = 'ยังไม่เห็นอาการขาดธาตุชัดเจนครับ';
+    $('vSub').textContent = `ใบส่วนใหญ่ยังเขียวดี (${Math.round(p[1] * 100)}%) ไม่พบจุดหรือสีซีดที่ชัดเจน`;
+    $('vConf').textContent = 'บอกได้ไม่ชัด'; setDots(1);
+    $('detail').innerHTML =
+      `<div class="blk"><h3><b>1</b>AI เห็นแววอะไรบ้าง</h3><p>AI เดาว่าอาจขาด${INFO[top].th}เล็กน้อย แต่สีใบยังไม่ซีด จึงยังไม่ควรใส่ปุ๋ยเพิ่มเพราะผลนี้อย่างเดียว</p></div>` +
+      `<div class="blk"><h3><b>2</b>ควรดูอะไรต่อ</h3><ul class="todo"><li>ดูทั้งต้นว่าทางใบล่างเหลืองซีดทั่วทั้งใบหรือไม่ ถ้าใช่อาจขาดไนโตรเจนจริง</li><li>ลองถ่ายใบที่มีอาการชัดกว่านี้ เช่น ใบที่มีจุดหรือสีส้ม</li><li>ถ้าผลผลิตลดลง เก็บใบทางที่ 17 ไปตรวจที่สถานีพัฒนาที่ดินครับ</li></ul></div>`;
+  } else if (healthy) {
     box.className = 'verdict';
     $('vTitle').textContent = 'ใบดูปกติดีครับ';
     $('vSub').textContent = `ใบส่วนใหญ่ยังเขียวดี (${Math.round(p[1] * 100)}%) ยังไม่เห็นอาการขาดธาตุชัดเจน`;

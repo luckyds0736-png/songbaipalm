@@ -315,6 +315,7 @@ let img = null;
 let classes = null; // กลุ่มสีของทุกพิกเซล
 let W = 0, H = 0;
 let lastThumb = '';
+let quality = null;
 const AI_LABELS = ['N', 'K', 'Mg', 'B']; // ลำดับเดียวกับ metadata.json
 let aiModel = null;
 let aiPromise = null;
@@ -353,18 +354,285 @@ function loadModel() {
     return aiPromise;
 }
 /** ยืดรูปเป็น 224x224 แบบเดียวกับรูปที่ใช้เทรน แล้วให้โมเดลทาย คืนความน่าจะเป็นของ N, K, Mg, B */
-function predictAI(model) {
+function predictCanvas(model, c) {
     const tf = window.tf;
-    if (!tf || !img)
-        return null;
-    const c = document.createElement('canvas');
-    c.width = 224;
-    c.height = 224;
-    c.getContext('2d').drawImage(img, 0, 0, 224, 224);
-    const out = tf.tidy(() => Array.from(model.predict(tf.browser.fromPixels(c).toFloat().sub(127.5).div(127.5).expandDims()).dataSync()));
+    return tf.tidy(() => Array.from(model.predict(tf.browser.fromPixels(c).toFloat().sub(127.5).div(127.5).expandDims()).dataSync()));
+}
+function toRecord(out) {
     const r = {};
     AI_LABELS.forEach((k, i) => { r[k] = out[i] ?? 0; });
     return r;
+}
+// ---------- เตรียมรูปให้เหมือนรูปที่ AI เคยเรียน ----------
+// รูปในชุดข้อมูลเป็นภาพใกล้ของใบย่อยที่วางแนวนอนพาดเต็มกรอบ บนพื้นเทาอ่อน ใบสูงประมาณ 1 ใน 3 ของภาพ
+// รูปจากมือถือมักวางเอียง ใบเล็กกว่า และพื้นต่างกัน ระบบจึง (1) หาตัวใบ (2) หมุนให้ใบเป็นแนวนอน
+// (3) ตัดเป็นช่องสี่เหลี่ยมหลายช่องตามความยาวใบ (4) เปลี่ยนพื้นหลังเป็นสีเทาแบบชุดข้อมูล แล้วให้ AI ดูทุกช่องแล้วเฉลี่ยผล
+const BG = [167, 185, 178]; // สีพื้นเฉลี่ยของรูปในชุดข้อมูล
+/** หากลุ่มพิกเซลใบที่ใหญ่ที่สุด (ไม่นับพื้นหลังสีเทา ขาว ฟ้า) คืน mask 1 = ใบ */
+function largestLeaf(cls, w, h) {
+    const lab = new Int32Array(w * h), stack = [];
+    let best = 0, bestId = 0, id = 0;
+    for (let i = 0; i < w * h; i++) {
+        if (!cls[i] || lab[i])
+            continue;
+        id++;
+        let size = 0;
+        stack.push(i);
+        lab[i] = id;
+        while (stack.length) {
+            const q = stack.pop(), x = q % w;
+            size++;
+            const nb = [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q - w, q + w];
+            for (const n of nb)
+                if (n >= 0 && n < w * h && cls[n] && !lab[n]) {
+                    lab[n] = id;
+                    stack.push(n);
+                }
+        }
+        if (size > best) {
+            best = size;
+            bestId = id;
+        }
+    }
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++)
+        if (lab[i] === bestId && bestId)
+            mask[i] = 1;
+    return { mask, area: best };
+}
+/** แยกใบออกจากพื้น: ประมาณสีพื้นจากขอบภาพ พิกเซลที่สีต่างจากพื้นชัดเจน = ใบ แล้วอุดรูในใบ
+ *  ถ้าพื้นมีลายมาก (เช่น ไม้ หญ้า) จะใช้การจำแนกสีแทน */
+function segmentLeaf(d, cls, w, h) {
+    const rs = [], gs = [], bs = [];
+    const push = (i) => { rs.push(d[i * 4]); gs.push(d[i * 4 + 1]); bs.push(d[i * 4 + 2]); };
+    for (let x = 0; x < w; x += 2) {
+        push(x);
+        push((h - 1) * w + x);
+    }
+    for (let y = 0; y < h; y += 2) {
+        push(y * w);
+        push(y * w + w - 1);
+    }
+    const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+    const bg = [med(rs), med(gs), med(bs)];
+    // ขอบภาพที่สีใกล้สีพื้น ต้องมีมากพอ ถึงจะถือว่าพื้นเรียบ
+    let near = 0;
+    for (let i = 0; i < rs.length; i++)
+        if (Math.abs(rs[i] - bg[0]) + Math.abs(gs[i] - bg[1]) + Math.abs(bs[i] - bg[2]) < 45)
+            near++;
+    let leaf = new Uint8Array(w * h);
+    if (near > rs.length * 0.55) {
+        for (let i = 0; i < w * h; i++) {
+            const dd = Math.abs(d[i * 4] - bg[0]) + Math.abs(d[i * 4 + 1] - bg[1]) + Math.abs(d[i * 4 + 2] - bg[2]);
+            leaf[i] = dd > 60 ? 1 : 0;
+        }
+    }
+    else
+        leaf = cls.map(c => (c ? 1 : 0));
+    const { mask } = largestLeaf(leaf, w, h);
+    // อุดรู: พื้นที่ที่ไม่ใช่ใบและไปไม่ถึงขอบภาพ = รูในใบ
+    const out = new Uint8Array(w * h).fill(1), stack = [];
+    const seed = (i) => { if (!mask[i] && out[i]) {
+        out[i] = 0;
+        stack.push(i);
+    } };
+    for (let x = 0; x < w; x++) {
+        seed(x);
+        seed((h - 1) * w + x);
+    }
+    for (let y = 0; y < h; y++) {
+        seed(y * w);
+        seed(y * w + w - 1);
+    }
+    while (stack.length) {
+        const q = stack.pop(), x = q % w;
+        if (x > 0)
+            seed(q - 1);
+        if (x < w - 1)
+            seed(q + 1);
+        if (q >= w)
+            seed(q - w);
+        if (q < w * (h - 1))
+            seed(q + w);
+    }
+    return out;
+}
+/** หาทิศทาง ความยาว และความกว้างของใบด้วย PCA ของพิกเซลใบ (หน่วยเป็นพิกเซลของรูปที่ย่อแล้ว) */
+function leafGeom(mask, w, h) {
+    let n = 0, sx = 0, sy = 0;
+    for (let i = 0; i < w * h; i++)
+        if (mask[i]) {
+            n++;
+            sx += i % w;
+            sy += (i / w) | 0;
+        }
+    if (n < 50)
+        return null;
+    const mx = sx / n, my = sy / n;
+    let cxx = 0, cyy = 0, cxy = 0;
+    for (let i = 0; i < w * h; i++)
+        if (mask[i]) {
+            const dx = i % w - mx, dy = ((i / w) | 0) - my;
+            cxx += dx * dx;
+            cyy += dy * dy;
+            cxy += dx * dy;
+        }
+    const ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy), co = Math.cos(ang), si = Math.sin(ang);
+    const us = [];
+    let vv = 0;
+    for (let i = 0; i < w * h; i++)
+        if (mask[i]) {
+            const dx = i % w - mx, dy = ((i / w) | 0) - my;
+            us.push(dx * co + dy * si);
+            const v = -dx * si + dy * co;
+            vv += v * v;
+        }
+    us.sort((a, b) => a - b);
+    return { cx: mx, cy: my, ang, u0: us[Math.floor(n * 0.03)], u1: us[Math.floor(n * 0.97)], thick: Math.sqrt(vv / n) * 3.46 };
+}
+const TILE_DEFAULT = { ratio: 0.33, bg: 'mask', flip: false, maxTiles: 6, overlap: 0.6, wb: true };
+/** ตัดรูปเป็นช่อง 224x224 ตามแนวใบ ใบอยู่แนวนอนกลางช่อง สูงราว 1 ใน 3 ของช่องเหมือนรูปในชุดข้อมูล */
+function makeTiles(src, k, g, mask, w, h, o) {
+    const len = g.u1 - g.u0;
+    const S = Math.min(Math.max(g.thick / o.ratio, 24), Math.max(len, g.thick * 1.6)); // ขนาดช่อง (พิกเซลรูปย่อ)
+    const n = Math.max(1, Math.min(o.maxTiles, Math.floor((len - S) / (S * o.overlap)) + 1));
+    // ขอบเขตใบ (ขยายออก 2 พิกเซล) ใช้แยกพื้นหลังออกจากใบ
+    let mc = null;
+    if (o.bg === 'mask') {
+        mc = document.createElement('canvas');
+        mc.width = w;
+        mc.height = h;
+        const mx = mc.getContext('2d'), id = mx.createImageData(w, h);
+        for (let y = 0; y < h; y++)
+            for (let x = 0; x < w; x++) {
+                let on = 0;
+                for (let dy = -1; dy <= 1 && !on; dy++)
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const xx = x + dx, yy = y + dy;
+                        if (xx >= 0 && yy >= 0 && xx < w && yy < h && mask[yy * w + xx]) {
+                            on = 1;
+                            break;
+                        }
+                    }
+                id.data[(y * w + x) * 4 + 3] = on ? 255 : 0;
+            }
+        mx.putImageData(id, 0, 0);
+    }
+    const out = [];
+    for (let t = 0; t < n; t++) {
+        const u = n === 1 ? (g.u0 + g.u1) / 2 : g.u0 + S / 2 + (len - S) * t / (n - 1);
+        const gx = g.cx + u * Math.cos(g.ang), gy = g.cy + u * Math.sin(g.ang);
+        for (const fl of o.flip ? [1, -1] : [1]) {
+            const place = (x) => {
+                x.setTransform(1, 0, 0, 1, 0, 0);
+                x.translate(112, 112);
+                x.scale(fl * 224 / S, 224 / S);
+                x.rotate(-g.ang);
+                x.translate(-gx, -gy);
+            };
+            const c = document.createElement('canvas');
+            c.width = c.height = 224;
+            const x = c.getContext('2d', { willReadFrequently: true });
+            x.fillStyle = `rgb(${BG})`;
+            x.fillRect(0, 0, 224, 224);
+            place(x);
+            x.scale(k, k);
+            x.drawImage(src, 0, 0);
+            if (mc) {
+                const m = document.createElement('canvas');
+                m.width = m.height = 224;
+                const mx = m.getContext('2d', { willReadFrequently: true });
+                mx.imageSmoothingEnabled = true;
+                place(mx);
+                mx.drawImage(mc, 0, 0);
+                const md = mx.getImageData(0, 0, 224, 224).data;
+                x.setTransform(1, 0, 0, 1, 0, 0);
+                const id = x.getImageData(0, 0, 224, 224), d = id.data, gn = o.gain || [1, 1, 1];
+                // พื้นจริงในชุดข้อมูลมีเม็ดสีและแสงไล่ระดับเล็กน้อย พื้นสีเรียบสนิทจะทำให้ AI สับสน จึงเติมลายแบบเดียวกัน
+                let seed = 12345;
+                const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+                for (let i = 0; i < d.length; i += 4) {
+                    const a = md[i + 3] / 255, px = (i >> 2) % 224, py = (i >> 2) / 224 | 0;
+                    const nz = (rnd() + rnd() + rnd() - 1.5) * 9 + 5 * Math.sin(px / 140 + py / 300);
+                    for (let ch = 0; ch < 3; ch++)
+                        d[i + ch] = Math.min(255, d[i + ch] * gn[ch]) * a + (BG[ch] + nz) * (1 - a);
+                }
+                x.putImageData(id, 0, 0);
+            }
+            out.push(c);
+        }
+    }
+    return out;
+}
+/** ปรับแสงและสีของรูปให้เหมือนชุดข้อมูล โดยเทียบสีพื้นรอบใบกับสีพื้นของชุดข้อมูล
+ *  ใช้ได้เมื่อพื้นเป็นสีกลาง (เทา ขาว ปูน) ถ้าพื้นมีสีชัด เช่น ไม้ ผ้าฟ้า จะไม่ปรับ */
+function whiteBalance(d, mask, w, h) {
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+            const i = y * w + x;
+            if (mask[i])
+                continue;
+            let near = false; // ไม่ใช้พิกเซลที่ชิดขอบใบ
+            for (let k = -3; k <= 3 && !near; k += 3)
+                for (let l = -3; l <= 3; l += 3) {
+                    const xx = x + k, yy = y + l;
+                    if (xx >= 0 && yy >= 0 && xx < w && yy < h && mask[yy * w + xx]) {
+                        near = true;
+                        break;
+                    }
+                }
+            if (near)
+                continue;
+            sum[0] += d[i * 4];
+            sum[1] += d[i * 4 + 1];
+            sum[2] += d[i * 4 + 2];
+            n++;
+        }
+    if (n < w * h * 0.08)
+        return [1, 1, 1];
+    const m = sum.map(v => v / n), [, s, v] = rgbToHsv(m[0], m[1], m[2]);
+    if (s > 0.22 || v < 0.3)
+        return [1, 1, 1];
+    return m.map((c, i) => Math.min(1.8, Math.max(0.55, BG[i] / Math.max(c, 1))));
+}
+/** ให้ AI ทายจากรูป คืนความน่าจะเป็นของ N, K, Mg, B (เฉลี่ยจากทุกช่อง) */
+function predictImage(model, src, opts = {}) {
+    if (!window.tf)
+        return null;
+    if (opts !== 'stretch') {
+        const o = { ...TILE_DEFAULT, ...opts };
+        const k = Math.min(1, 260 / Math.max(src.naturalWidth, src.naturalHeight));
+        const w = Math.round(src.naturalWidth * k), h = Math.round(src.naturalHeight * k);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(src, 0, 0, w, h);
+        const d = x.getImageData(0, 0, w, h).data, cls = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) {
+            const [hh, s, v] = rgbToHsv(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+            cls[i] = classify(hh, s, v);
+        }
+        const mask = segmentLeaf(d, cls, w, h), g = leafGeom(mask, w, h);
+        if (g && o.wb)
+            o.gain = whiteBalance(d, mask, w, h);
+        if (g) {
+            const tiles = makeTiles(src, k, g, mask, w, h, o);
+            const sum = [0, 0, 0, 0];
+            tiles.forEach(t => predictCanvas(model, t).forEach((p, i) => { sum[i] += p / tiles.length; }));
+            return toRecord(sum);
+        }
+    }
+    const c = document.createElement('canvas');
+    c.width = 224;
+    c.height = 224;
+    c.getContext('2d').drawImage(src, 0, 0, 224, 224);
+    return toRecord(predictCanvas(model, c));
+}
+function predictAI(model) {
+    return img ? predictImage(model, img) : null;
 }
 const $ = (id) => document.getElementById(id);
 // ---------- ขั้นที่ 1: แปลงสี RGB เป็น HSV ----------
@@ -519,6 +787,33 @@ function loadFile(f) {
 function alertBox(msg) {
     $('h1').textContent = msg;
 }
+/** blur = ความคมของขอบในเนื้อใบ (ค่าน้อย = เบลอ), dark = ความสว่างเฉลี่ยของใบ 0-1,
+ *  glare = สัดส่วนพิกเซลขาวจ้าบนใบ, leafFrac = พื้นที่ใบต่อทั้งภาพ */
+function measureQuality(d, mask, w, h) {
+    const g = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++)
+        g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    let n = 0, s = 0, s2 = 0, vSum = 0, glare = 0, leaf = 0;
+    for (let y = 1; y < h - 1; y++)
+        for (let x = 1; x < w - 1; x++) {
+            const i = y * w + x;
+            if (!mask[i])
+                continue;
+            leaf++;
+            vSum += Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) / 255;
+            if (g[i] > 245)
+                glare++;
+            // วัดเฉพาะด้านในใบ ไม่เอาขอบใบที่ตัดกับพื้น
+            if (!mask[i - 1] || !mask[i + 1] || !mask[i - w] || !mask[i + w])
+                continue;
+            const lap = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+            s += lap;
+            s2 += lap * lap;
+            n++;
+        }
+    const blur = n ? s2 / n - (s / n) ** 2 : 0;
+    return { blur, dark: leaf ? vSum / leaf : 0, glare: leaf ? glare / leaf : 0, leafFrac: leaf / (w * h) };
+}
 /** ย่อรูปแล้วจำแนกสีทุกพิกเซลเก็บไว้ */
 function prepare() {
     if (!img)
@@ -538,6 +833,7 @@ function prepare() {
         cls[i] = classify(h, s, v);
     }
     classes = cls;
+    quality = measureQuality(d, segmentLeaf(d, cls, W, H), W, H);
     const t = document.createElement('canvas'), tk = 180 / Math.max(W, H);
     t.width = Math.round(W * tk);
     t.height = Math.round(H * tk);
@@ -609,7 +905,7 @@ function analyse(ai) {
         cnt[classes[i]]++;
     const spot = findSpots(classes);
     const box = $('verdict');
-    if (spot.leaf < W * H * 0.06) {
+    if (spot.leaf < W * H * 0.03) {
         box.className = 'verdict bad';
         $('vTitle').textContent = 'ยังมองไม่เห็นใบชัดเจนครับ';
         $('vSub').textContent = 'ลองถ่ายใหม่ให้ใกล้ขึ้น วางใบย่อยบนพื้นเรียบ ให้ใบเต็มรูป';
@@ -617,6 +913,26 @@ function analyse(ai) {
         $('detail').innerHTML = '';
         return;
     }
+    // รูปมืดหรือเบลอมาก อ่านสีและจุดบนใบไม่ได้ ให้ถ่ายใหม่แทนการเดา
+    const q = quality;
+    if (q && (q.dark < 0.06 || q.blur < 5)) {
+        box.className = 'verdict bad';
+        $('vTitle').textContent = q.dark < 0.06 ? 'รูปมืดเกินไปครับ' : 'รูปเบลอเกินไปครับ';
+        $('vSub').textContent = 'ระบบมองไม่เห็นจุดและสีบนใบชัดพอ ถ้าทายตอนนี้อาจผิดได้';
+        $('sureRow').hidden = true;
+        $('rank').innerHTML = '';
+        $('detail').innerHTML = `<div class="blk"><h3><b>!</b>ลองถ่ายใหม่แบบนี้</h3><ul class="todo">` +
+            (q.dark < 0.06 ? '<li>ถ่ายในที่สว่าง เช่น ใต้ชายคาตอนกลางวัน</li><li>อย่าให้เงาตัวเองบังใบ</li>'
+                : '<li>ถือมือถือให้นิ่ง หรือวางศอกบนโต๊ะ</li><li>แตะที่ใบบนจอให้กล้องโฟกัสก่อนกดถ่าย</li><li>อย่าถ่ายใกล้เกินจนกล้องโฟกัสไม่ได้</li>') + '</ul></div>';
+        drawMap();
+        $('spotTxt').textContent = '';
+        return;
+    }
+    const notes = [];
+    if (q && q.blur < 12)
+        notes.push('รูปนี้เบลอเล็กน้อย ผลอาจคลาดเคลื่อน ถ้าถ่ายใหม่ให้ชัดขึ้นจะแม่นกว่า');
+    if (q && q.glare > 0.2)
+        notes.push('มีแสงสะท้อนขาวบนใบหลายจุด ลองเอียงใบหรือถ่ายในที่ร่มจะดีกว่า');
     const p = cnt.map(c => c / spot.leaf); // สัดส่วนแต่ละสีบนเนื้อใบ
     // ภาพทั้งทางใบในสวนมักมีดินติดมา ระบบจะนับดินเป็น "ใบแห้ง" และโมเดลไม่เคยเห็นภาพแบบนี้ จึงให้ถ่ายใหม่
     if (groundBlob(classes) > 0.1) {
@@ -648,7 +964,9 @@ function analyse(ai) {
     // ใบเขียวสด ไม่มีจุดหรือสีผิดปกติ และผู้ใช้ไม่ได้เลือกอาการอื่น: โมเดลยังไม่มีกลุ่มใบปกติ
     // จึงมักเดาเป็นไนโตรเจน (กลุ่มที่มีภาพมากที่สุด) ให้แสดงว่ายังบอกไม่ได้ชัด แทนการฟันธงว่าขาดธาตุ
     const noSigns = !['hook', 'tip', 'stunt'].some(x => answers.signs.has(x));
-    const unclear = !healthy && ruleHealthy && noSigns && (p[2] + p[3]) < 0.05 && (p[4] + p[5]) < 0.05;
+    // ถ้า AI มั่นใจตั้งแต่ 60% ขึ้นไป ให้เชื่อ AI แม้สีใบยังดูเขียว (อาการช่วงแรกมักเป็นจุดเล็ก ๆ ที่สีรวมยังไม่เปลี่ยน)
+    const aiMax = ai ? Math.max(...AI_LABELS.map(k => ai[k] ?? 0)) : 0;
+    const unclear = !healthy && ruleHealthy && noSigns && aiMax < 0.6 && (p[2] + p[3]) < 0.05 && (p[4] + p[5]) < 0.05;
     $('sureRow').hidden = false;
     if (unclear) {
         box.className = 'verdict';
@@ -686,6 +1004,15 @@ function analyse(ai) {
                 `<div class="blk"><h3><b>2</b>ควรทำอย่างไร</h3><ul class="todo">${I.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` +
                 alsoHtml + boronHint;
     }
+    if (notes.length) {
+        // รูปไม่ค่อยชัด: บอกผู้ใช้ และลดระดับความมั่นใจลงหนึ่งขั้น
+        $('detail').innerHTML = `<div class="also"><h3>เรื่องคุณภาพรูป</h3><p>${notes.map(esc).join('<br>')}</p></div>` + $('detail').innerHTML;
+        const on = $('dots').querySelectorAll('i.on').length;
+        if (on > 1) {
+            setDots(on - 1);
+            $('vConf').textContent = on - 1 >= 2 ? 'มั่นใจปานกลาง' : 'ยังไม่ค่อยมั่นใจ';
+        }
+    }
     $('rank').innerHTML = keys.map(k => {
         const v = Math.round(sc[k] / tot * 100);
         return `<div class="row"><span>${INFO[k].th}</span><div class="bar"><b data-w="${v}" style="background:${INFO[k].col}"></b></div><span>${v}%</span></div>`;
@@ -694,7 +1021,7 @@ function analyse(ai) {
     drawMap();
     $('spotTxt').textContent = `พบจุดอาการแบบกระจาย ${spot.spotDensity.toFixed(1)} จุด ต่อเนื้อใบ 1,000 พิกเซล` +
         (ai ? ' · ผลนี้รวมการทายของโมเดล AI (70%) กับการดูสีและคำตอบของคุณ (30%)' : ' · โหลดโมเดล AI ไม่ได้ ผลนี้ดูจากสีและคำตอบอย่างเดียว');
-    saveHistory(healthy ? 'ใบปกติดี' : 'น่าจะขาด' + INFO[top].th);
+    saveHistory(healthy ? 'ใบปกติดี' : unclear ? 'ยังบอกไม่ได้ชัด' : 'น่าจะขาด' + INFO[top].th);
 }
 function setDots(n) {
     $('dots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i < n));
@@ -774,6 +1101,60 @@ catch { /* ข้าม */ } renderHistory(); };
 $('legend').innerHTML = CLASSES.slice(1).map(c => `<span><i style="background:rgb(${c.color})"></i>${c.name}</span>`).join('');
 renderHistory();
 void loadModel(); // เริ่มโหลดโมเดลไว้ก่อน ระหว่างที่ผู้ใช้ถ่ายรูป
+// ช่องทางสำหรับทดสอบความแม่นยำอัตโนมัติ (ไม่กระทบการใช้งานปกติ)
+window.__palmTest = {
+    async predict(url, mode) {
+        const m = await loadModel();
+        if (!m)
+            return null;
+        const im = new Image();
+        im.src = url;
+        await im.decode();
+        return predictImage(m, im, mode);
+    },
+    async quality(url) {
+        const im = new Image();
+        im.src = url;
+        await im.decode();
+        const k = Math.min(1, 520 / Math.max(im.naturalWidth, im.naturalHeight));
+        const w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(im, 0, 0, w, h);
+        const d = x.getImageData(0, 0, w, h).data, cls = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) {
+            const [hh, s, v] = rgbToHsv(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+            cls[i] = classify(hh, s, v);
+        }
+        return measureQuality(d, segmentLeaf(d, cls, w, h), w, h);
+    },
+    async tiles(url, opts) {
+        const im = new Image();
+        im.src = url;
+        await im.decode();
+        const o = { ...TILE_DEFAULT, ...opts };
+        const k = Math.min(1, 260 / Math.max(im.naturalWidth, im.naturalHeight));
+        const w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(im, 0, 0, w, h);
+        const d = x.getImageData(0, 0, w, h).data, cls = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) {
+            const [hh, s, v] = rgbToHsv(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+            cls[i] = classify(hh, s, v);
+        }
+        const mask = segmentLeaf(d, cls, w, h), g = leafGeom(mask, w, h);
+        if (!g)
+            return [];
+        if (o.wb)
+            o.gain = whiteBalance(d, mask, w, h);
+        return makeTiles(im, k, g, mask, w, h, o).map(t => t.toDataURL('image/jpeg', 0.9));
+    },
+};
 export {};
 
 </script>
